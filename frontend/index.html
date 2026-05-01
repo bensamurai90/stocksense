@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockSense India Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lightweight-charts@3.8.0/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="https://js.puter.com/v2/"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;900&family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&display=swap"
+        rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"DM Sans"', 'sans-serif'] },
+                    colors: {
+                        background: '#060d1a',
+                        card: 'rgba(10,18,35,0.9)',
+                        green: '#22c55e',
+                        blue: '#38bdf8',
+                        orange: '#fb923c',
+                        purple: '#a78bfa',
+                        red: '#f87171',
+                        yellow: '#fbbf24',
+                        teal: '#2dd4bf'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #060d1a;
+            color: #e2e8f0;
+        }
+
+        .glass-card {
+            background: rgba(10, 18, 35, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 16px 18px;
+        }
+
+        .accent-border-green {
+            border-left: 3px solid #22c55e;
+            position: relative;
+        }
+
+        .accent-border-green::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, #22c55e55, transparent);
+        }
+
+        .accent-border-red {
+            border-left: 3px solid #f87171;
+            position: relative;
+            box-shadow: 0 0 24px #f8717118;
+        }
+
+        .accent-border-yellow {
+            border-left: 3px solid #fbbf24;
+            position: relative;
+        }
+
+        .loader {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top: 4px solid #22c55e;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body class="antialiased flex min-h-screen">
+
+    <!-- Sidebar -->
+    <aside
+        class="w-[235px] border-r border-white/5 bg-white/[0.015] flex-shrink-0 flex flex-col fixed h-screen overflow-y-auto z-10">
+        <div class="p-5 border-b border-white/5">
+            <h1 class="text-[15px] font-black text-green tracking-tight">📈 StockSense India</h1>
+            <div class="text-[10px] text-green/60 mt-1 font-bold tracking-wider">MARKET DASHBOARD</div>
+            <div
+                class="mt-3 bg-green/10 border border-green/20 rounded-md px-2.5 py-1.5 text-[11px] font-bold text-green">
+                Zero Cost API Architecture
+            </div>
+        </div>
+        <nav class="p-3 flex-1 flex flex-col gap-1" id="nav-tabs">
+            <button onclick="switchTab('overview')"
+                class="nav-btn w-full text-left px-3 py-2.5 rounded-md text-[13px] text-green bg-green/10 border-l-2 border-green font-bold flex items-center gap-2 transition-all">
+                <span class="text-lg">📊</span> Market Overview
+            </button>
+            <button onclick="switchTab('crisis')"
+                class="nav-btn w-full text-left px-3 py-2.5 rounded-md text-[13px] text-slate-400 border-l-2 border-transparent hover:text-white flex items-center gap-2 transition-all">
+                <span class="text-lg">🌍</span> Geopolitical / Crisis News
+            </button>
+            <button onclick="switchTab('commodities')"
+                class="nav-btn w-full text-left px-3 py-2.5 rounded-md text-[13px] text-slate-400 border-l-2 border-transparent hover:text-white flex items-center gap-2 transition-all">
+                <span class="text-lg">🪙</span> Commodities & Index
+            </button>
+            <button onclick="switchTab('stock')"
+                class="nav-btn w-full text-left px-3 py-2.5 rounded-md text-[13px] text-slate-400 border-l-2 border-transparent hover:text-white flex items-center gap-2 transition-all">
+                <span class="text-lg">📈</span> Individual Stock Deep Dive
+            </button>
+        </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="ml-[235px] flex-1 p-8 overflow-y-auto">
+
+        <!-- Tab: Overview -->
+        <div id="tab-overview" class="tab-content max-w-4xl space-y-6 block">
+            <div>
+                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Market Overview</h2>
+                <p class="text-[13.5px] text-slate-400">Live indicators using yfinance + Gemini summaries.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" id="overview-metrics">
+                <div class="glass-card flex items-center justify-center p-8">
+                    <div class="loader"></div>
+                </div>
+            </div>
+
+            <div class="glass-card accent-border-green mt-6">
+                <h3 class="text-sm font-extrabold text-green mb-3">🤖 Claude 3.5 Sonnet Overall Market Pulse</h3>
+                <p id="overview-ai-summary" class="text-[14.5px] text-slate-200 leading-[1.8] whitespace-pre-wrap"
+                    style="font-family: 'Merriweather', Georgia, serif;"><span class="loader align-middle mr-2"></span>
+                    Analyzing market conditions...</p>
+                <div class="text-xs text-slate-500 mt-3 pt-3 border-t border-white/5 flex gap-1 items-center">
+                    <span class="text-lg">🔗</span> Source: <a id="overview-ai-source" href="#" target="_blank"
+                        class="text-blue hover:underline">...</a>
+                </div>
+            </div>
+
+            <p class="text-xs text-slate-500 mt-8 italic">⚠️ Not investment advice. For demonstration purposes.</p>
+        </div>
+
+        <!-- Tab: Crisis -->
+        <div id="tab-crisis" class="tab-content max-w-4xl space-y-6 hidden">
+            <div>
+                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Macro & Crisis Intelligence Engine
+                </h2>
+                <p class="text-[13.5px] text-slate-400">Wars, sanctions, oil shocks — explained for the retail investor
+                    via Reuters & Google News.</p>
+            </div>
+
+            <!-- Crisis Banner -->
+            <div id="crisis-banner"
+                class="hidden bg-gradient-to-br from-red/10 to-orange/5 border border-red/20 rounded-xl p-5 mb-6">
+                <div class="flex items-center gap-3 mb-2">
+                    <span class="text-2xl">🚨</span>
+                    <h3 class="font-extrabold text-red text-lg">CRISIS ALERT DETECTED</h3>
+                </div>
+                <p class="text-sm text-slate-300 ml-9" id="crisis-alert-text"></p>
+            </div>
+
+            <div class="glass-card accent-border-red">
+                <h3 class="text-sm font-extrabold text-red mb-3">🌍 Live Global Events Feed</h3>
+                <div id="crisis-news-list" class="space-y-4">
+                    <div class="loader"></div>
+                </div>
+            </div>
+
+            <div class="glass-card mt-6">
+                <h3 class="text-sm font-extrabold text-purple mb-3">🤖 AI Multi-Sector Impact Translation (Claude)</h3>
+                <p id="crisis-ai-analysis" class="text-[14.5px] text-slate-200 leading-[1.8] whitespace-pre-wrap"
+                    style="font-family: 'Merriweather', Georgia, serif;"><span class="loader align-middle mr-2"></span>
+                    Scanning sentiment & geopolitical risks...</p>
+                <div class="text-xs text-slate-500 mt-3 pt-3 border-t border-white/5 flex gap-1 items-center">
+                    <span class="text-lg">🔗</span> Source: <a id="crisis-ai-source" href="#" target="_blank"
+                        class="text-blue hover:underline">...</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Commodities -->
+        <div id="tab-commodities" class="tab-content max-w-4xl space-y-6 hidden">
+            <div>
+                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Gold, Silver, Oil & Indices</h2>
+                <p class="text-[13.5px] text-slate-400">How each global asset behaves and what it signals to Indian
+                    investors.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="commodities-grid">
+                <div class="loader m-8"></div>
+            </div>
+
+            <div class="glass-card accent-border-yellow mt-6">
+                <h3 class="text-sm font-extrabold text-yellow mb-3">🤖 Commodity AI Narrative</h3>
+                <p id="commodities-ai-outlook" class="text-[14.5px] text-slate-200 leading-[1.8] whitespace-pre-wrap"
+                    style="font-family: 'Merriweather', Georgia, serif;"><span class="loader align-middle mr-2"></span>
+                    Generating context...</p>
+                <div class="text-xs text-slate-500 mt-3 pt-3 border-t border-white/5 flex gap-1 items-center">
+                    <span class="text-lg">🔗</span> Source: <a id="commodities-ai-source" href="#" target="_blank"
+                        class="text-blue hover:underline">...</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Stock -->
+        <div id="tab-stock" class="tab-content max-w-4xl space-y-6 hidden">
+            <div>
+                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Individual Stock Deep Dive</h2>
+                <p class="text-[13.5px] text-slate-400">Historical charts combined with AI-powered chart
+                    translation & custom Q&A.</p>
+            </div>
+
+            <div class="flex gap-3 items-center flex-wrap">
+                <div class="relative w-64">
+                    <input type="text" id="ticker-input" value="RELIANCE" placeholder="e.g. RELIANCE, TCS, INFY"
+                        class="bg-black/50 border border-white/10 rounded-md px-3 py-2 text-sm text-white w-full focus:outline-none focus:border-green transition-colors"
+                        autocomplete="off">
+                    <div id="autocomplete-dropdown"
+                        class="absolute z-50 w-full mt-1 bg-[#1a1c23] border border-white/10 rounded-md shadow-xl hidden max-h-60 overflow-y-auto">
+                    </div>
+                </div>
+                <button onclick="fetchStockData()"
+                    class="bg-green/20 hover:bg-green/30 border border-green/30 text-green font-bold text-sm px-4 py-2 rounded-md transition-colors">Analyze</button>
+                <div class="flex gap-1 items-center ml-2">
+                    <span class="text-[11px] text-slate-500 mr-1">🌐</span>
+                    <button onclick="setLanguage('english')" id="lang-en-btn"
+                        class="lang-btn px-2.5 py-1 rounded text-[11px] font-bold bg-purple/20 text-purple transition-colors">English</button>
+                    <button onclick="setLanguage('hindi')" id="lang-hi-btn"
+                        class="lang-btn px-2.5 py-1 rounded text-[11px] font-bold bg-white/5 text-slate-400 hover:bg-white/10 transition-colors">हिंदी</button>
+                </div>
+            </div>
+
+            <div class="flex gap-2 items-center" id="timeframe-buttons">
+                <button onclick="setStockPeriod('5d')"
+                    class="period-btn px-3 py-1 rounded text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 transition-colors"
+                    data-period="5d">1W</button>
+                <button onclick="setStockPeriod('1mo')"
+                    class="period-btn px-3 py-1 rounded text-xs font-bold bg-green/20 text-green transition-colors"
+                    data-period="1mo">1M</button>
+                <button onclick="setStockPeriod('1y')"
+                    class="period-btn px-3 py-1 rounded text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 transition-colors"
+                    data-period="1y">1Y</button>
+                <button onclick="setStockPeriod('2y')"
+                    class="period-btn px-3 py-1 rounded text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 transition-colors"
+                    data-period="2y">2Y</button>
+                <button onclick="setStockPeriod('5y')"
+                    class="period-btn px-3 py-1 rounded text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 transition-colors"
+                    data-period="5y">5Y</button>
+                <button onclick="setStockPeriod('max')"
+                    class="period-btn px-3 py-1 rounded text-xs font-bold bg-white/5 text-slate-400 hover:bg-white/10 transition-colors"
+                    data-period="max">All Time</button>
+            </div>
+
+            <div id="stock-error" class="text-red text-sm hidden"></div>
+
+            <div id="stock-content" class="hidden space-y-6">
+                <div class="flex justify-between items-end glass-card p-4">
+                    <div>
+                        <h3 id="stock-ticker" class="text-xl font-black text-white">---</h3>
+                        <div class="flex gap-2 text-xs text-slate-400 mt-1">
+                            <span>52W H: ₹<span id="stock-high"></span></span>
+                            <span>•</span>
+                            <span>52W L: ₹<span id="stock-low"></span></span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-2xl font-black text-white" id="stock-price"></div>
+                        <div class="text-sm font-bold mt-1" id="stock-change"></div>
+                    </div>
+                </div>
+
+                <div class="glass-card h-[400px] w-full" id="tv-chart"></div>
+
+                <div class="glass-card accent-border-blue mt-6">
+                    <h3 class="text-sm font-extrabold text-blue mb-3">🤖 Plain-Language Chart Summary (Claude)</h3>
+                    <p id="stock-ai-summary" class="text-[14.5px] text-slate-200 leading-[1.8] whitespace-pre-wrap"
+                        style="font-family: 'Merriweather', Georgia, serif;"></p>
+                    <div class="text-xs text-slate-500 mt-3 pt-3 border-t border-white/5 flex gap-1 items-center">
+                        <span class="text-lg">🔗</span> Source: <a id="stock-ai-source" href="#" target="_blank"
+                            class="text-blue hover:underline">...</a>
+                    </div>
+                </div>
+
+                <!-- Ask AI a Custom Question -->
+                <div class="glass-card accent-border-green mt-6">
+                    <h3 class="text-sm font-extrabold text-teal mb-3">💬 Ask AI About This Stock</h3>
+                    <div class="flex gap-3 items-center flex-wrap">
+                        <input type="text" id="stock-question-input"
+                            placeholder="e.g. Is this stock good for long term? What are the risks?"
+                            class="bg-black/50 border border-white/10 rounded-md px-3 py-2 text-sm text-white flex-1 min-w-[200px] focus:outline-none focus:border-teal transition-colors">
+                        <select id="model-selector"
+                            class="bg-black/50 border border-white/10 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-purple transition-colors cursor-pointer">
+                            <option value="claude-opus-4-6">💎 Opus 4.6 (v3.0)</option>
+                            <option value="claude-sonnet-4-6">🧠 Sonnet 4.6 (v3.5)</option>
+                            <option value="claude-haiku-4-5">⚡ Haiku 4.5 (v3.0)</option>
+                        </select>
+                        <button onclick="askStockQuestion()"
+                            class="bg-teal/20 hover:bg-teal/30 border border-teal/30 text-teal font-bold text-sm px-4 py-2 rounded-md transition-colors whitespace-nowrap">Ask
+                            AI</button>
+                    </div>
+                    <div id="stock-question-response"
+                        class="mt-5 text-[14.5px] text-slate-200 leading-[1.8] whitespace-pre-wrap hidden"
+                        style="font-family: 'Merriweather', Georgia, serif;">
+                    </div>
+                    <div id="stock-question-source-bar"
+                        class="mt-3 pt-3 border-t border-white/5 flex flex-wrap gap-2 items-center hidden">
+                        <span class="text-[10px] text-slate-500">🔗 Verified Sources:</span>
+                        <a id="source-link-yahoo" href="#" target="_blank"
+                            class="text-[10px] text-blue hover:underline font-bold">Yahoo</a>
+                        <span class="text-[10px] text-slate-800">•</span>
+                        <a id="source-link-tv" href="#" target="_blank"
+                            class="text-[10px] text-blue hover:underline font-bold">TradingView</a>
+                        <span class="text-[10px] text-slate-800">•</span>
+                        <a id="source-link-investing" href="#" target="_blank"
+                            class="text-[10px] text-blue hover:underline font-bold">Investing.com</a>
+                    </div>
+                    <div id="stock-question-model" class="mt-2 text-[10px] text-slate-500 hidden"></div>
+                </div>
+            </div>
+
+            <div id="stock-loader" class="hidden glass-card flex justify-center p-12">
+                <div class="loader"></div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // Helper to strip markdown formatting
+        function stripMarkdown(text) {
+            if (!text) return "";
+            return text.replace(/\*\*/g, '')
+                .replace(/\*/g, '')
+                .replace(/#/g, '')
+                .replace(/---/g, '')
+                .trim();
+        }
+
+        // Global variables state
+        let currentChart = null;
+        let currentStockPeriod = '1mo';
+        let currentLanguage = 'english';
+
+        function setLanguage(lang) {
+            currentLanguage = lang;
+            document.querySelectorAll('.lang-btn').forEach(btn => {
+                btn.classList.remove('bg-purple/20', 'text-purple');
+                btn.classList.add('bg-white/5', 'text-slate-400');
+            });
+            const activeBtn = document.getElementById(lang === 'english' ? 'lang-en-btn' : 'lang-hi-btn');
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-white/5', 'text-slate-400');
+                activeBtn.classList.add('bg-purple/20', 'text-purple');
+            }
+        }
+
+        function setStockPeriod(period) {
+            currentStockPeriod = period;
+            document.querySelectorAll('.period-btn').forEach(btn => {
+                btn.classList.remove('bg-green/20', 'text-green');
+                btn.classList.add('bg-white/5', 'text-slate-400');
+            });
+            const activeBtn = document.querySelector(`.period-btn[data-period="${period}"]`);
+            if (activeBtn) {
+                activeBtn.classList.remove('bg-white/5', 'text-slate-400');
+                activeBtn.classList.add('bg-green/20', 'text-green');
+            }
+            if (!document.getElementById('stock-content').classList.contains('hidden') ||
+                !document.getElementById('stock-loader').classList.contains('hidden')) {
+                fetchStockData();
+            }
+        }
+
+        // Tab Switching Logic
+        function switchTab(tabId) {
+            // Update buttons
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-green', 'bg-green/10', 'border-green', 'font-bold');
+                btn.classList.add('text-slate-400', 'border-transparent');
+                btn.querySelector('span') && btn.classList.remove('text-green');
+            });
+
+            const activeBtn = Array.from(document.querySelectorAll('.nav-btn')).find(b => b.getAttribute('onclick').includes(tabId));
+            if (activeBtn) {
+                activeBtn.classList.remove('text-slate-400', 'border-transparent');
+                activeBtn.classList.add('text-green', 'bg-green/10', 'border-green', 'font-bold');
+            }
+
+            // Update content blocks
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+            // Trigger fetch on tab load if needed
+            if (tabId === 'overview' && !window.loadedOverview) loadCommoditiesAndOverview();
+            if (tabId === 'crisis' && !window.loadedCrisis) loadCrisis();
+            if (tabId === 'commodities' && !window.loadedOverview) loadCommoditiesAndOverview();
+            if (tabId === 'stock' && !window.loadedStock) { fetchStockData(); window.loadedStock = true; }
+        }
+
+        async function loadCommoditiesAndOverview() {
+            window.loadedOverview = true;
+            try {
+                const res = await fetch('/api/commodities');
+                const data = await res.json();
+
+                // --- Commodities Tab Populate ---
+                const grid = document.getElementById('commodities-grid');
+                grid.innerHTML = '';
+
+                const emojiMap = { 'Gold (10g)': '🥇', 'Silver (1kg)': '🥈', 'Oil (Brent)': '🛢️', 'USD/INR': '💱', 'Nifty 50': '📊' };
+                const colorMap = { 'Gold (10g)': 'text-yellow', 'Silver (1kg)': 'text-slate-400', 'Oil (Brent)': 'text-orange', 'USD/INR': 'text-purple', 'Nifty 50': 'text-blue' };
+
+                for (const [name, info] of Object.entries(data.assets)) {
+                    const isUp = info.change >= 0;
+                    grid.innerHTML += `
+                        <div class="glass-card flex items-center gap-4">
+                            <span class="text-3xl">${emojiMap[name] || '📌'}</span>
+                            <div class="flex-1">
+                                <h4 class="text-[13px] font-bold text-slate-200">${name}</h4>
+                                <div class="flex justify-between items-end mt-1">
+                                    <span class="text-lg font-black text-white">${name.includes('Oil') ? '$' : (name.includes('Nifty') || name.includes('USD') ? '' : '₹')}${info.price.toFixed(2)}</span>
+                                    <span class="text-xs font-bold px-2 py-0.5 rounded ${isUp ? 'bg-green/10 text-green' : 'bg-red/10 text-red'}">
+                                        ${isUp ? '↑' : '↓'} ${Math.abs(info.change).toFixed(2)}%
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                document.getElementById('commodities-ai-outlook').innerText = data.ai_outlook;
+
+                // --- Overview Tab Populate (syncing from commodities data for now) ---
+                const ovGrid = document.getElementById('overview-metrics');
+                ovGrid.innerHTML = '';
+                const overviewAssets = ['Nifty 50', 'USD/INR', 'Gold (10g)', 'Oil (Brent)'];
+
+                overviewAssets.forEach(name => {
+                    const info = data.assets[name];
+                    const isUp = info.change >= 0;
+                    ovGrid.innerHTML += `
+                        <div class="glass-card px-4 py-3">
+                            <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">${name}</h4>
+                            <div class="text-lg font-black text-white mt-1">${info.price.toFixed(2)}</div>
+                            <div class="text-[11px] font-bold mt-1 ${isUp ? 'text-green' : 'text-red'}">
+                                ${isUp ? '↑' : '↓'} ${Math.abs(info.change).toFixed(2)}%
+                            </div>
+                        </div>
+                    `;
+                });
+
+                // Trigger Puter AI for the commodities and overview dashboard
+                puter.ai.chat(data.ai_prompt, { model: 'claude-sonnet-4-6' }).then(response => {
+                    const aiText = stripMarkdown(response.message.content[0].text);
+                    document.getElementById('overview-ai-summary').innerText = "Market outlook derived from commodities: \n" + aiText;
+                    document.getElementById('commodities-ai-outlook').innerText = aiText;
+                }).catch(err => {
+                    console.error("Puter AI Error:", err);
+                    const errMsg = String(err.message || err);
+                    document.getElementById('overview-ai-summary').innerText = "Market outlook derived from commodities: \nAI unavailable. (Error: " + errMsg + ")";
+                    document.getElementById('commodities-ai-outlook').innerText = "Commodities AI outlook temporarily unavailable. (Error: " + errMsg + ")";
+                });
+
+                if (data.source) {
+                    document.getElementById('overview-ai-source').innerText = data.source.name;
+                    document.getElementById('overview-ai-source').href = data.source.url;
+                    document.getElementById('commodities-ai-source').innerText = data.source.name;
+                    document.getElementById('commodities-ai-source').href = data.source.url;
+                }
+
+            } catch (err) {
+                console.error(err);
+                document.getElementById('commodities-grid').innerHTML = '<p class="text-red">Error loading data.</p>';
+            }
+        }
+
+        async function loadCrisis() {
+            window.loadedCrisis = true;
+            try {
+                const res = await fetch('/api/crisis');
+                const data = await res.json();
+
+                const list = document.getElementById('crisis-news-list');
+                list.innerHTML = '';
+                data.news.forEach(n => {
+                    list.innerHTML += `
+                        <div class="bg-black/40 border border-white/5 rounded-lg p-3">
+                            <a href="${n.link}" target="_blank" class="text-[13.5px] font-bold text-slate-200 hover:text-blue transition-colors">${n.title}</a>
+                            <div class="text-[11px] text-slate-500 mt-1">${n.source} • ${new Date(n.published).toLocaleString()}</div>
+                        </div>
+                    `;
+                });
+
+                // Trigger Puter AI for crisis analysis
+                puter.ai.chat(data.ai_prompt, { model: 'claude-sonnet-4-6' }).then(response => {
+                    const rawText = response.message.content[0].text;
+                    const isCrisis = rawText.includes("CRISIS_DETECTED");
+                    const summary = stripMarkdown(rawText.replace("CRISIS_DETECTED:", "").replace("NO_CRISIS", ""));
+
+                    if (isCrisis) {
+                        document.getElementById('crisis-banner').classList.remove('hidden');
+                        document.getElementById('crisis-alert-text').innerText = "Claude has detected elevated geopolitical/macro risk factors in current news.";
+                    }
+
+                    document.getElementById('crisis-ai-analysis').innerText = summary;
+                }).catch(err => {
+                    console.error("Puter AI Error:", err);
+                    document.getElementById('crisis-ai-analysis').innerText = "Crisis scanner temporarily unavailable. (Error: " + String(err.message || err) + ")";
+                });
+
+                if (data.source) {
+                    document.getElementById('crisis-ai-source').innerText = data.source.name;
+                    document.getElementById('crisis-ai-source').href = data.source.url;
+                }
+
+            } catch (err) {
+                console.error(err);
+                document.getElementById('crisis-news-list').innerHTML = '<p class="text-red">Error loading data.</p>';
+            }
+        }
+
+        async function fetchStockData() {
+            const ticker = document.getElementById('ticker-input').value.toUpperCase();
+            if (!ticker) return;
+
+            document.getElementById('stock-content').classList.add('hidden');
+            document.getElementById('stock-error').classList.add('hidden');
+            document.getElementById('stock-loader').classList.remove('hidden');
+
+            try {
+                const res = await fetch(`/api/stock/${ticker}?period=${currentStockPeriod}`);
+                if (!res.ok) throw new Error("Stock not found or error calculating");
+                const data = await res.json();
+
+                document.getElementById('stock-content').classList.remove('hidden');
+                document.getElementById('stock-loader').classList.add('hidden');
+
+                // Populate Text
+                document.getElementById('stock-ticker').innerText = data.ticker;
+                const symbol = data.currency_symbol || '₹';
+                document.getElementById('stock-high').innerText = `${symbol}${data.high_52}`;
+                document.getElementById('stock-low').innerText = `${symbol}${data.low_52}`;
+                document.getElementById('stock-price').innerText = `${symbol}${data.current_price.toFixed(2)}`;
+
+                const changeEl = document.getElementById('stock-change');
+                const isUp = data.change_pct >= 0;
+                let periodLabel = currentStockPeriod.toUpperCase();
+                if (currentStockPeriod === '5d') periodLabel = '1W';
+                if (currentStockPeriod === 'max') periodLabel = 'ALL';
+                changeEl.innerText = `${isUp ? '▲' : '▼'} ${Math.abs(data.change_pct).toFixed(2)}% (${periodLabel})`;
+                changeEl.className = `text-sm font-bold mt-1 ${isUp ? 'text-green' : 'text-red'}`;
+
+                // Trigger Puter AI for stock chart summary
+                const selectedModel = document.getElementById('model-selector').value;
+                const langInstruction = currentLanguage === 'hindi' ? 'Respond entirely in Hindi (Devanagari script).' : 'Respond entirely in English.';
+                const stockPrompt = data.ai_prompt + '\n' + langInstruction;
+                document.getElementById('stock-ai-summary').innerHTML = '<span class="loader align-middle mr-2"></span> Analyzing with ' + selectedModel + '...';
+                window._lastStockData = data; // Store for follow-up questions
+                puter.ai.chat(stockPrompt, { model: selectedModel }).then(response => {
+                    document.getElementById('stock-ai-summary').innerText = stripMarkdown(response.message.content[0].text);
+                }).catch(err => {
+                    console.error("Puter AI Error:", err);
+                    document.getElementById('stock-ai-summary').innerText = "AI analysis temporarily unavailable. Error: " + String(err.message || err);
+                });
+
+                if (data.source) {
+                    document.getElementById('stock-ai-source').innerText = data.source.name;
+                    document.getElementById('stock-ai-source').href = data.source.url;
+                }
+
+                // Build Chart
+                if (currentChart) {
+                    currentChart.remove();
+                    currentChart = null;
+                }
+                const chartElement = document.getElementById('tv-chart');
+                chartElement.innerHTML = ''; // prevent duplicates
+
+                currentChart = LightweightCharts.createChart(chartElement, {
+                    width: chartElement.clientWidth,
+                    height: 400,
+                    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#cbd5e1' },
+                    grid: { vertLines: { color: 'rgba(255,255,255,0.05)' }, horzLines: { color: 'rgba(255,255,255,0.05)' } },
+                    rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
+                    timeScale: { borderColor: 'rgba(255,255,255,0.1)' }
+                });
+
+                const lineSeries = currentChart.addLineSeries({
+                    color: isUp ? '#22c55e' : '#f87171',
+                    lineWidth: 2,
+                });
+
+                // Set data format {time, value}
+                lineSeries.setData(data.chart);
+                currentChart.timeScale().fitContent();
+
+            } catch (e) {
+                document.getElementById('stock-loader').classList.add('hidden');
+                document.getElementById('stock-error').classList.remove('hidden');
+                document.getElementById('stock-error').innerText = e.message;
+            }
+        }
+
+        // Ask a custom question about the current stock
+        async function askStockQuestion() {
+            const question = document.getElementById('stock-question-input').value.trim();
+            if (!question) return;
+
+            const selectedModel = document.getElementById('model-selector').value;
+            const responseDiv = document.getElementById('stock-question-response');
+            const modelDiv = document.getElementById('stock-question-model');
+            const sourceBar = document.getElementById('stock-question-source-bar');
+
+            const linkYahoo = document.getElementById('source-link-yahoo');
+            const linkTV = document.getElementById('source-link-tv');
+            const linkInv = document.getElementById('source-link-investing');
+
+            responseDiv.classList.remove('hidden');
+            modelDiv.classList.remove('hidden');
+            sourceBar.classList.add('hidden');
+            responseDiv.innerHTML = '<span class="loader align-middle mr-2"></span> Thinking...';
+            modelDiv.innerText = '';
+
+            const stockData = window._lastStockData;
+            let context = '';
+            let tickerForLink = '';
+            const symbol = (stockData && stockData.currency_symbol) ? stockData.currency_symbol : '₹';
+
+            if (stockData) {
+                context = `Stock: ${stockData.ticker} | Price: ${symbol}${stockData.current_price.toFixed(2)} | Change: ${stockData.change_pct.toFixed(2)}% | 52W High: ${symbol}${stockData.high_52} | 52W Low: ${symbol}${stockData.low_52}`;
+                tickerForLink = stockData.ticker;
+            } else {
+                tickerForLink = document.getElementById('ticker-input').value.toUpperCase();
+                context = `Stock: ${tickerForLink}`;
+            }
+
+            const langInstruction = currentLanguage === 'hindi' ? 'Respond entirely in Hindi (Devanagari script).' : 'Respond entirely in English.';
+            const prompt = `You are a helpful International stock market analyst with access to institutional reports, global news (Bloomberg, Reuters, FT), and technical data. 
+Answer the following question about a stock by synthesizing information from a variety of reliable sources.
+
+Context: ${context}
+User Question: ${question}
+
+Provide a clear, concise, and professional answer in 3-5 sentences.
+Always try to mention which source you are referencing (e.g. "According to Bloomberg reports...", "Reuters implies...", "Data on TradingView suggests...").
+${langInstruction}
+Do not use any markdown formatting like ** for bold, * for italics, or ## for headers. Return pure plain text only.
+⚠️ Not investment advice.`;
+
+            try {
+                const response = await puter.ai.chat(prompt, { model: selectedModel });
+                responseDiv.innerText = stripMarkdown(response.message.content[0].text);
+                modelDiv.innerText = `Answered by: ${selectedModel}`;
+
+                // Set source links
+                sourceBar.classList.remove('hidden');
+
+                const cleanTicker = tickerForLink.split('.')[0];
+                const fullTicker = tickerForLink.includes('.') ? tickerForLink : tickerForLink + '.NS';
+
+                linkYahoo.href = `https://finance.yahoo.com/quote/${fullTicker}`;
+                linkYahoo.innerText = `Yahoo (${tickerForLink})`;
+
+                linkTV.href = `https://www.tradingview.com/symbols/${tickerForLink.replace('.', ':')}/`;
+
+                linkInv.href = `https://www.investing.com/search/?q=${cleanTicker}`;
+            } catch (err) {
+                console.error("Puter AI Error:", err);
+                responseDiv.innerText = "AI response temporarily unavailable. Error: " + String(err.message || err);
+                modelDiv.innerText = '';
+            }
+        }
+
+        // Allow Enter key to submit question
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && document.activeElement?.id === 'stock-question-input') {
+                askStockQuestion();
+            }
+        });
+
+        // Autocomplete Logic
+        const tickerInput = document.getElementById('ticker-input');
+        const autocompleteDropdown = document.getElementById('autocomplete-dropdown');
+        let searchTimeout;
+
+        tickerInput.addEventListener('input', (e) => {
+            clearTimeout(searchTimeout);
+            const query = e.target.value.trim();
+            if (!query) {
+                autocompleteDropdown.classList.add('hidden');
+                autocompleteDropdown.innerHTML = '';
+                return;
+            }
+
+            searchTimeout = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                    const data = await res.json();
+
+                    if (data && data.length > 0) {
+                        autocompleteDropdown.innerHTML = '';
+                        data.forEach(item => {
+                            const div = document.createElement('div');
+                            div.className = 'px-3 py-2 hover:bg-white/10 cursor-pointer border-b border-white/5 last:border-0';
+                            div.innerHTML = `
+                                <div class="font-bold text-sm text-white">${item.symbol}</div>
+                                <div class="text-xs text-slate-400 flex justify-between">
+                                    <span class="truncate pr-2">${item.name}</span>
+                                    <span class="text-[10px] text-slate-500 bg-white/5 px-1 rounded">${item.exchange}</span>
+                                </div>
+                            `;
+                            div.onclick = () => {
+                                tickerInput.value = item.symbol;
+                                autocompleteDropdown.classList.add('hidden');
+                                fetchStockData();
+                            };
+                            autocompleteDropdown.appendChild(div);
+                        });
+                        autocompleteDropdown.classList.remove('hidden');
+                    } else {
+                        autocompleteDropdown.classList.add('hidden');
+                    }
+                } catch (err) {
+                    console.error("Search API Error:", err);
+                }
+            }, 300); // 300ms debounce
+        });
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!tickerInput.contains(e.target) && !autocompleteDropdown.contains(e.target)) {
+                autocompleteDropdown.classList.add('hidden');
+            }
+        });
+
+        // Initialize the first tab on load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCommoditiesAndOverview(); // pre-load
+        });
+
+        // Resize chart safely on window size change
+        window.addEventListener('resize', () => { /* Handle chart resize if needed */ });
+    </script>
+</body>
+
+</html>
