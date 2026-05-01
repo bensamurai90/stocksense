@@ -19,8 +19,15 @@ StockSense India is a modern, AI-powered stock market and commodities dashboard 
 ## 🛠️ Tech Stack
 
 *   **Backend:** Python, FastAPI, `yfinance` (for market data), `feedparser` (for RSS news feeds).
-*   **Frontend:** HTML5, TailwindCSS (for styling), Lightweight Charts (for interactive charting).
-*   **AI Integration:** `Puter.js` (seamlessly routes AI prompts to Claude 3.5 Sonnet / Opus without requiring heavy backend API management).
+*   **Frontend:** HTML5, TailwindCSS (for styling), Lightweight Charts v4 (for interactive charting).
+*   **AI Integration:** `Puter.js` (seamlessly routes AI prompts to Claude Sonnet / Opus without requiring heavy backend API management).
+*   **Markdown Rendering:** `marked.js` securely parses rich AI responses on the frontend.
+
+## 🌟 Recent Improvements
+* **Performance:** Replaced blocking network calls for stock metadata with cached `fast_info` metrics, drastically reducing loading times.
+* **Security:** Secured crisis news parsing against XSS vulnerabilities.
+* **UI/UX:** Overhauled sidebar for full mobile responsiveness and corrected rendering issues with dynamic currency indicators.
+* **Reliability:** Eliminated overlapping concurrent fetch requests and improved backend exception handling.
 
 ## 💻 Installation & Setup
 
@@ -41,19 +48,13 @@ StockSense India is a modern, AI-powered stock market and commodities dashboard 
    pip install -r requirements.txt
    ```
 
-4. **Environment Variables:**
-   Create a `.env` file in the root directory and add any required API keys.
-   ```ini
-   GOOGLE_API_KEY=your_api_key_here
-   ```
-
-5. **Run the Application:**
+4. **Run the Application:**
    ```bash
-   uvicorn main:app --host 0.0.0.0 --port 8500 --reload
+   uvicorn main:app --host 0.0.0.0 --port 8501 --reload
    ```
 
-6. **Access the Dashboard:**
-   Open your browser and navigate to `http://127.0.0.1:8500`
+5. **Access the Dashboard:**
+   Open your browser and navigate to `http://127.0.0.1:8501`
 
 ## ⚠️ Disclaimer
 **Not Investment Advice.** This tool is for educational and demonstration purposes only. The AI summaries and stock data should not be used as the sole basis for making financial decisions.
