@@ -126,6 +126,14 @@ class TestNews:
         assert news.is_near_duplicate("Canada, India to slash or eliminate most tariffs", seen)
         assert not news.is_near_duplicate("Costlier food set to keep India's retail inflation above 6%", seen)
 
+    def test_reworded_syndicated_story_is_duplicate(self):
+        seen = [news._words("Canada, India conclude CEPA talks to reduce tariffs on over 95% of trade")]
+        assert news.is_near_duplicate("Canada, India clinch trade deal to cut tariffs", seen)
+
+    def test_different_stories_on_same_topic_are_kept(self):
+        seen = [news._words("RBI issues framework for responsible adoption of AI in financial sector")]
+        assert not news.is_near_duplicate("RBI keeps repo rate unchanged, cuts inflation forecast", seen)
+
     def test_feed_url_asks_for_recent_stories(self):
         assert "when%3A2d" in news.FEED_URL
         assert "OR" in news.FEED_URL

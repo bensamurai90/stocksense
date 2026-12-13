@@ -41,16 +41,48 @@ def _clean_title(title: str, source: str) -> str:
 
 
 _WORD = re.compile(r"[a-z0-9]{3,}")
+# Words that appear in most headlines this query returns, so sharing them says nothing.
+_COMMON = {
+    "india",
+    "indian",
+    "india's",
+    "indias",
+    "about",
+    "after",
+    "amid",
+    "their",
+    "there",
+    "which",
+    "would",
+    "could",
+    "says",
+}
 
 
 def _words(title: str) -> set[str]:
     return set(_WORD.findall(title.lower()))
 
 
-def is_near_duplicate(title: str, seen: list[set[str]], threshold: float = 0.5) -> bool:
-    """True if the title shares at least `threshold` of its words (Jaccard) with one already kept."""
+def _distinctive(words: set[str]) -> set[str]:
+    return {w for w in words if len(w) >= 5 and w not in _COMMON}
+
+
+def is_near_duplicate(title: str, seen: list[set[str]]) -> bool:
+    """True if this looks like the same story as a headline already kept.
+
+    Outlets reword syndicated stories ("Canada, India agree to slash tariffs" /
+    "Canada, India clinch trade deal to cut tariffs"), so besides overall word
+    overlap we also treat two shared distinctive words (5+ letters) as the same story.
+    """
     words = _words(title)
-    return any(words and len(words & other) / len(words | other) >= threshold for other in seen)
+    if not words:
+        return False
+    for other in seen:
+        if len(words & other) / len(words | other) >= 0.5:
+            return True
+        if len(_distinctive(words) & _distinctive(other)) >= 2:
+            return True
+    return False
 
 
 def parse_entries(
