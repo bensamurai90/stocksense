@@ -1,0 +1,167 @@
+"""Server-side AI explanations through OpenRouter's chat completions API.
+
+Why server-side: an API key in browser JavaScript can be read by any visitor.
+The browser only ever receives finished text; prompts are built here from our
+own data, so the key can't be used as a general-purpose chatbot.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections import deque
+from typing import Any
+
+from . import config
+from .cache import ttl_cache
+
+log = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = (
+    "You explain Indian and global market data to beginner retail investors. "
+    "Write in plain, friendly language. Use only the data in the user's message; you have no news, "
+    "filings or live information beyond it. Never recommend buying or selling. "
+    "If asked about anything unrelated to the stock or market data given, say you can only help with that."
+)
+
+
+class AIUnavailableError(Exception):
+    """The server has no API key configured."""
+
+
+class AIError(Exception):
+    """The AI call failed; the message is safe to show to users."""
+
+
+class RateLimitedError(Exception):
+    """Too many AI requests."""
+
+
+# ---------------------------------------------------------------------------
+# Spending guards
+# ---------------------------------------------------------------------------
+
+
+class SlidingWindowLimiter:
+    def __init__(self, limit: int, window_seconds: float):
+        self.limit = limit
+        self.window = window_seconds
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            hits = self._hits.setdefault(key, deque())
+            while hits and now - hits[0] >= self.window:
+                hits.popleft()
+            if len(hits) >= self.limit:
+                return False
+            hits.append(now)
+            if len(self._hits) > 10_000:  # forget idle visitors so memory stays bounded
+                for k in [k for k, v in self._hits.items() if not v]:
+                    del self._hits[k]
+            return True
+
+
+per_visitor = SlidingWindowLimiter(config.AI_RATE_PER_IP, 600)
+upstream_calls = SlidingWindowLimiter(config.AI_GLOBAL_PER_HOUR, 3600)
+
+
+def check_visitor(ip: str) -> None:
+    if not per_visitor.allow(ip):
+        raise RateLimitedError("Too many AI requests from your connection. Try again in a few minutes.")
+
+
+# ---------------------------------------------------------------------------
+# OpenRouter call
+# ---------------------------------------------------------------------------
+
+
+def configured() -> bool:
+    return bool(config.OPENROUTER_API_KEY)
+
+
+def _extract_text(data: dict[str, Any]) -> tuple[str, str | None]:
+    choice = (data.get("choices") or [{}])[0]
+    if choice.get("error"):
+        raise AIError(f"The AI provider returned an error: {choice['error'].get('message', 'unknown')}")
+    content = (choice.get("message") or {}).get("content") or ""
+    if isinstance(content, list):  # some providers return content parts
+        content = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+    return content.strip(), choice.get("finish_reason")
+
+
+def _post(body: dict[str, Any]) -> dict[str, Any]:
+    headers = {
+        "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+        "X-OpenRouter-Title": "StockSense India",
+    }
+    if config.SITE_URL:
+        headers["HTTP-Referer"] = config.SITE_URL
+    req = urllib.request.Request(config.OPENROUTER_URL, data=json.dumps(body).encode(), headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=config.AI_TIMEOUT_SECONDS) as resp:
+        return json.loads(resp.read().decode())
+
+
+def _error_message(err: urllib.error.HTTPError) -> str:
+    try:
+        payload = json.loads(err.read().decode())
+        return str((payload.get("error") or {}).get("message") or payload)[:300]
+    except Exception:
+        return f"HTTP {err.code}"
+
+
+def _complete_uncached(prompt: str, max_tokens: int) -> str:
+    if not configured():
+        raise AIUnavailableError("AI explanations aren't set up on this server yet.")
+    if not upstream_calls.allow("global"):
+        raise RateLimitedError("The site has reached its hourly limit for AI explanations. Try again later.")
+
+    body: dict[str, Any] = {
+        "model": config.OPENROUTER_MODEL,
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
+        "max_tokens": max_tokens,
+        "temperature": 0.3,
+        # Short explanations don't need reasoning; it would also eat into max_tokens.
+        "reasoning": {"effort": "none"},
+    }
+    for attempt in (1, 2):
+        try:
+            data = _post(body)
+        except urllib.error.HTTPError as err:
+            msg = _error_message(err)
+            # If the model refuses to switch reasoning off, retry once with it minimised and hidden.
+            if attempt == 1 and err.code == 400 and "reason" in msg.lower():
+                log.info("Model rejected reasoning=none (%s); retrying with low effort", msg)
+                body["reasoning"] = {"effort": "low", "exclude": True}
+                continue
+            log.warning("OpenRouter HTTP %s: %s", err.code, msg)
+            if err.code in (401, 403):
+                raise AIError("The AI service rejected this server's API key.") from None
+            if err.code == 402:
+                raise AIError("The AI account is out of credits.") from None
+            if err.code == 429:
+                raise AIError("The AI service is busy right now. Try again in a minute.") from None
+            raise AIError("The AI service returned an error. Try again in a minute.") from None
+        except (urllib.error.URLError, TimeoutError) as err:
+            log.warning("OpenRouter unreachable: %s", err)
+            raise AIError("The AI service didn't respond. Try again in a minute.") from None
+
+        text, finish = _extract_text(data)
+        if text:
+            return text
+        log.warning("OpenRouter returned empty content (finish_reason=%s)", finish)
+        raise AIError("The AI returned an empty answer. Try again.")
+    raise AIError("The AI service returned an error. Try again in a minute.")
+
+
+@ttl_cache(config.CACHE_TTL_AI, maxsize=512)
+def complete(prompt: str, max_tokens: int = config.AI_MAX_TOKENS) -> str:
+    """Answer for a prompt. Identical prompts within CACHE_TTL_AI reuse the answer (errors are not cached)."""
+    return _complete_uncached(prompt, max_tokens)

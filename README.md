@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-teal)
 
-A market dashboard for Indian retail investors. It shows indices, currencies, commodities and individual stocks, and uses Claude (through [Puter.js](https://docs.puter.com/)) to explain the numbers in plain English or Hindi.
+A market dashboard for Indian retail investors. It shows indices, currencies, commodities and individual stocks, and uses an AI model (NVIDIA Nemotron 3.5 Super VL through [OpenRouter](https://openrouter.ai/)) to explain the numbers in plain English or Hindi.
 
 > ⚠️ **Not investment advice.** This is an educational project. Prices come from Yahoo Finance and may be delayed. AI summaries are generated from the numbers shown and can be wrong.
 
@@ -14,7 +14,7 @@ A market dashboard for Indian retail investors. It shows indices, currencies, co
 - **Stocks**: price chart from 1 week to all-time; hover over it to see any day's price and the change since the start. A 52-week range bar shows where today's price sits, and plain stats cover the period: highest and lowest close, biggest one-day rise and fall, and the typical daily move. Then an AI chart summary in English or Hindi, and Q&A. Bare NSE symbols like `RELIANCE` work; use `.BO` for BSE and plain symbols like `AAPL` for global stocks.
 - **News**: the latest macro and geopolitical headlines from Google News. The AI flags anything that looks like a major crisis and explains why it might matter.
 
-On phones the tabs move to a bottom bar, and the AI model picker sits behind the settings button.
+On phones the tabs move to a bottom bar.
 
 ### What the AI does and doesn't know
 
@@ -31,9 +31,13 @@ These are COMEX futures prices (USD per troy ounce) converted at the current USD
 | Backend | Python, FastAPI, `yfinance`, `feedparser` |
 | Frontend | Plain HTML, CSS and JS (no build step), Lightweight Charts 4, marked + DOMPurify |
 | Type | Anek Devanagari and Tiro Devanagari Hindi, self-hosted (SIL Open Font License). Both cover Latin and Devanagari. |
-| AI | Claude via Puter.js, called from the browser |
+| AI | NVIDIA Nemotron 3.5 Super VL via OpenRouter, called from the server |
 
-Puter.js uses a "user-pays" model: each visitor's AI usage goes on their own Puter account, and Puter may ask them to sign in. So the site owner needs no API key and pays nothing for AI. The model picker in the sidebar lists Claude models that Puter currently offers.
+### How the AI is wired
+
+The server calls OpenRouter; the browser never sees the API key. The server builds every prompt from its own data, so the key can't be used as a general chatbot. The stock Q&A is the only free-text input: it's capped at 500 characters and the model is told to answer only about that stock's prices.
+
+Spending guards: answers to identical prompts are cached for 15 minutes, each visitor gets 30 AI requests per 10 minutes, and the whole site makes at most 300 OpenRouter calls an hour. All three are configurable. Reasoning is switched off, since the answers are short. At about $0.10 / $0.40 per million input / output tokens, a typical explanation costs well under a hundredth of a cent. Set a credit limit on your OpenRouter key anyway.
 
 ## Getting started
 
@@ -48,7 +52,11 @@ uvicorn main:app --reload --port 8501
 
 Open <http://127.0.0.1:8501>.
 
-No API keys are needed. Optional settings (cache times, CORS origins, log level) are listed in [`.env.example`](.env.example). Copy it to `.env` and start the server with `--env-file .env`.
+For AI explanations, copy [`.env.example`](.env.example) to `.env`, add your OpenRouter key, and start the server with `uvicorn main:app --reload --port 8501 --env-file .env`. Without a key the dashboard still works; the AI panels say explanations aren't set up. `.env` is git-ignored: never commit a key.
+
+### Deploying on Render
+
+`render.yaml` describes the service. After creating it, open the service's **Environment** tab and add `OPENROUTER_API_KEY`. Render keeps it secret and redeploys.
 
 ## Project layout
 
@@ -74,10 +82,15 @@ main.py        Shim so `uvicorn main:app` keeps working
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/health` | `{"status": "ok"}` |
-| `GET /api/stock/{ticker}?period=1mo` | Price history, 1-day and period change, 52-week range, AI prompt. `period` is one of `5d 1mo 3mo 6mo 1y 2y 5y max`. |
-| `GET /api/commodities` | Nifty 50, USD/INR, gold, silver, Brent with 1-day change and an AI prompt |
-| `GET /api/crisis` | Latest headlines and a crisis-scan prompt |
+| `GET /api/stock/{ticker}?period=1mo` | Price history, 1-day and period change, 52-week range. `period` is one of `5d 1mo 3mo 6mo 1y 2y 5y max`. |
+| `GET /api/commodities` | Nifty 50, USD/INR, gold, silver, Brent with 1-day change and a 1-month sparkline |
+| `GET /api/crisis` | Headlines from the past two days, newest first |
 | `GET /api/search?q=tata` | Ticker suggestions for autocomplete |
+| `GET /api/ai/today` | AI explanation of the market snapshot |
+| `GET /api/ai/news` | AI reading of the headlines, plus `crisis` (a short title or `null`) |
+| `GET /api/ai/stock/{ticker}?period=1mo&lang=english` | AI chart summary; `lang` is `english` or `hindi` |
+| `POST /api/ai/ask/{ticker}` | Body `{"question": "...", "period": "1mo", "lang": "english"}` |
+| `GET /api/ai/status` | Whether AI is configured, and the model name |
 
 Interactive docs are at `/docs` while the server is running.
 
@@ -101,4 +114,4 @@ curl -sL <url> | openssl dgst -sha384 -binary | base64
 ## Known limitations
 
 - Yahoo Finance has no official public API. `yfinance` can break when Yahoo changes things, and heavy use can get rate-limited (responses are cached to reduce this).
-- Puter model names change over time. If a model stops working, pick another in the sidebar.
+- OpenRouter model IDs can be retired. If explanations start failing, set `OPENROUTER_MODEL` to another model.

@@ -3,19 +3,9 @@
 /* =========================================================================
  * StockSense India frontend
  * - Market data comes from our FastAPI backend (/api/*).
- * - AI text comes from Claude through Puter.js, called from the browser, so
- *   usage goes on the visitor's Puter account, not the site owner's.
+ * - AI explanations also come from our backend (/api/ai/*), which calls the
+ *   model through OpenRouter. The API key never reaches the browser.
  * ========================================================================= */
-
-// Fallback model list, used until (or if) Puter's live model list loads.
-// Model names change over time; the live list from puter.ai.listModels() wins.
-const FALLBACK_MODELS = [
-    { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6' },
-    { id: 'claude-opus-4-7', name: 'Claude Opus 4.7' },
-    { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5' },
-];
-const DEFAULT_MODEL = 'claude-sonnet-4-6';
-const MODEL_STORAGE_KEY = 'stocksense.model';
 
 const COLORS = { ink: '#1F1B3D', slate: '#5A5675', rule: '#D6D1E3', gain: '#0B7353', loss: '#B0362A' };
 
@@ -31,7 +21,6 @@ const state = {
     loaded: { today: false, news: false, stock: false },
     chart: null,
     series: null,
-    modelsRefreshed: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -143,76 +132,17 @@ function setLink(id, source) {
 
 /* ------------------------------------------------------------------- AI */
 
-function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
-function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
-
-function selectedModel() {
-    return $('model-selector').value || DEFAULT_MODEL;
-}
-
-function populateModels(models) {
-    const select = $('model-selector');
-    const wanted = select.value || storageGet(MODEL_STORAGE_KEY) || DEFAULT_MODEL;
-    select.replaceChildren(...models.map((m) => new Option(m.name || m.id, m.id)));
-    if (models.some((m) => m.id === wanted)) select.value = wanted;
-}
-
-/**
- * Replace the fallback list with Claude models Puter currently offers.
- * Called only after a successful AI call, so it never triggers an extra sign-in prompt.
- */
-async function refreshModelList() {
-    if (state.modelsRefreshed || !window.puter?.ai?.listModels) return;
-    state.modelsRefreshed = true;
-    try {
-        const all = await puter.ai.listModels();
-        const claude = (all || [])
-            .filter((m) => /claude/i.test(`${m.id} ${m.provider || ''}`))
-            .sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || '')))
-            .slice(0, 8)
-            .map((m) => ({ id: m.id, name: m.name || m.id }));
-        if (claude.length) populateModels(claude);
-    } catch (err) {
-        console.info('Could not load the live model list; keeping the fallback list.', err);
-    }
-}
-
-/** Puter returns Claude text either as content blocks or as a plain string, depending on the model. */
-function extractText(response) {
-    if (typeof response === 'string') return response;
-    const content = response?.message?.content;
-    if (typeof content === 'string') return content;
-    if (Array.isArray(content)) {
-        return content.map((block) => (typeof block === 'string' ? block : block?.text || '')).join('');
-    }
-    return '';
-}
-
-async function askAI(prompt) {
-    if (!window.puter?.ai?.chat) throw new Error('Puter.js did not load, so explanations are unavailable');
-    const model = selectedModel();
-    const response = await puter.ai.chat(prompt, { model, normalize: true });
-    const text = extractText(response).trim();
-    if (!text) throw new Error('The AI returned an empty answer');
-    refreshModelList();
-    return { text, model };
-}
+/** Call one of the /api/ai endpoints. Resolves to { text, model, ... }; errors carry the server's message. */
+const explain = (url, options) => getJSON(url, options);
 
 function aiErrorMessage(err) {
-    const msg = String(err?.message || err || 'unknown error');
-    return `Couldn't write an explanation: ${msg}. Try again, or choose another model in AI settings.`;
+    return `Couldn't write an explanation. ${String(err?.message || err || 'Unknown error.')}`;
 }
 
 function tagModel(target, model) {
     document.querySelectorAll(`[data-ai-model-for="${target}"]`).forEach((el) => {
         el.textContent = model ? `Written by ${model} from the data shown. It can be wrong.` : '';
     });
-}
-
-function languageInstruction() {
-    return state.language === 'hindi'
-        ? 'Respond entirely in Hindi (Devanagari script).'
-        : 'Respond entirely in English.';
 }
 
 /* ----------------------------------------------------------------- views */
@@ -330,7 +260,7 @@ async function loadToday() {
 
         const aiEl = $('today-ai');
         try {
-            const { text, model } = await askAI(data.ai_prompt);
+            const { text, model } = await explain('/api/ai/today');
             renderMarkdown(aiEl, text);
             tagModel('today', model);
         } catch (err) {
@@ -371,18 +301,12 @@ async function loadNews() {
             </li>`).join('');
 
         try {
-            const { text, model } = await askAI(data.ai_prompt);
-            const [firstLine, ...rest] = text.split('\n');
-            const crisis = firstLine.match(new RegExp(`${data.markers.crisis}\\s*:?\\s*(.*)`));
-            const hasMarker = firstLine.includes(data.markers.crisis) || firstLine.includes(data.markers.no_crisis);
-            const body = hasMarker ? rest.join('\n').trim() : text;
-
+            const { text, model, crisis } = await explain('/api/ai/news');
             if (crisis) {
-                const title = crisis[1].replace(/[[\]]/g, '').trim();
-                $('crisis-title').textContent = title ? `Possible crisis: ${title}` : 'Possible crisis flagged';
+                $('crisis-title').textContent = `Possible crisis: ${crisis}`;
                 $('crisis-notice').hidden = false;
             }
-            renderMarkdown(aiEl, body || text);
+            renderMarkdown(aiEl, text || 'Nothing notable in the latest headlines.');
             tagModel('news', model);
         } catch (err) {
             console.error('AI error (news):', err);
@@ -536,7 +460,9 @@ async function generateStockSummary() {
     showSkeleton(el);
     tagModel('stock', null);
     try {
-        const { text, model } = await askAI(`${data.ai_prompt}\n${languageInstruction()}`);
+        const { text, model } = await explain(
+            `/api/ai/stock/${encodeURIComponent(data.ticker)}?period=${data.period}&lang=${state.language}`,
+        );
         if (requestId !== state.stockRequest) return; // a newer stock was loaded meanwhile
         renderMarkdown(el, text);
         el.lang = state.language === 'hindi' ? 'hi' : 'en';
@@ -623,30 +549,12 @@ async function askStockQuestion() {
     tagModel('question', null);
     const requestId = state.stockRequest;
 
-    const fmt = (v) => (v === null ? 'not available' : money(v, data));
-    const pct = (v) => (v === null ? 'not available' : `${v.toFixed(2)}%`);
-    const prompt = `You are helping a retail investor understand a stock. You only have the price data below.
-You do NOT have news, company filings, financial statements, analyst reports or any live information.
-
-Data (Yahoo Finance, last close ${data.as_of}):
-- Stock: ${data.ticker}
-- Last close: ${fmt(data.current_price)}
-- Change over ${data.period_label}: ${pct(data.period_change_pct)}
-- Change on the last trading day: ${pct(data.day_change_pct)}
-- 52-week high: ${fmt(data.high_52w)} | 52-week low: ${fmt(data.low_52w)}
-
-Question: ${question}
-
-Answer in 3-5 sentences:
-- Answer what you can from the data above.
-- If the question needs information you don't have (earnings, news, valuation, management), say so plainly and suggest where to check, such as the company's exchange filings or annual report.
-- Never name or quote a source you were not given, and never present guesses as facts.
-- Do not tell the user to buy or sell.
-${languageInstruction()}
-End with: "Not investment advice."`;
-
     try {
-        const { text, model } = await askAI(prompt);
+        const { text, model } = await explain(`/api/ai/ask/${encodeURIComponent(data.ticker)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question, period: data.period, lang: state.language }),
+        });
         if (requestId !== state.stockRequest) return;
         renderMarkdown(textEl, text);
         textEl.lang = state.language === 'hindi' ? 'hi' : 'en';
@@ -743,14 +651,6 @@ function setupAutocomplete() {
 /* ------------------------------------------------------------------ init */
 
 function init() {
-    populateModels(FALLBACK_MODELS);
-    $('model-selector').addEventListener('change', (e) => storageSet(MODEL_STORAGE_KEY, e.target.value));
-
-    // Close the settings popover when clicking elsewhere or pressing Escape
-    const settings = document.querySelector('.settings');
-    document.addEventListener('click', (e) => { if (settings.open && !settings.contains(e.target)) settings.open = false; });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary').focus(); } });
-
     document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => showView(tab.dataset.view)));
 
     document.querySelectorAll('[data-period]').forEach((btn) => btn.addEventListener('click', () => {

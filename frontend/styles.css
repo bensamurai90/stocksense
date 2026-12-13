@@ -157,26 +157,6 @@ a { color: var(--violet); text-underline-offset: 0.18em; }
 .tab:hover { color: var(--ink); }
 .tab[aria-current='page'] { color: var(--violet); border-bottom-color: var(--violet); font-weight: 600; }
 
-/* AI settings popover */
-.settings { margin-left: auto; position: relative; }
-.settings > summary {
-    list-style: none; cursor: pointer;
-    display: flex; align-items: center; gap: 8px;
-    padding: 6px 12px; border-radius: 999px;
-    color: var(--slate); font-weight: 500;
-}
-.settings > summary::-webkit-details-marker { display: none; }
-.settings > summary:hover, .settings[open] > summary { color: var(--violet); background: var(--violet-soft); }
-.settings > summary svg { width: 18px; height: 18px; }
-.settings-panel {
-    position: absolute; right: 0; top: calc(100% + 8px);
-    width: min(320px, calc(100vw - 32px));
-    background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius);
-    padding: 16px; box-shadow: 0 12px 32px -12px rgba(31, 27, 61, 0.35);
-}
-.settings-panel label { display: block; font-weight: 600; margin-bottom: 6px; }
-.settings-panel p { font-size: var(--t-sm); color: var(--slate); margin-top: 8px; line-height: 1.45; }
-
 /* ---- Layout ------------------------------------------------------------- */
 main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) var(--gap) 64px; }
 .view { display: grid; gap: var(--gap); }
@@ -373,7 +353,6 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     .tab svg { width: 22px; height: 22px; }
     main { padding-bottom: 96px; }
     .disclaimer { padding-bottom: 96px; }
-    .settings-label { display: none; }
     .market { grid-template-columns: minmax(0, 1fr) 64px auto; gap: 4px 12px; }
     .spark { width: 64px; }
     .market-change { grid-column: 3; grid-row: 2; font-size: var(--t-sm); margin-top: -8px; }

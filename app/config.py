@@ -42,3 +42,21 @@ NEWS_MAX_ITEMS = 5
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+
+# ---- AI explanations (OpenRouter) ---------------------------------------
+# The key is read from the environment only. Never commit it: set it in your
+# host's dashboard (Render: Environment) or a local, git-ignored .env file.
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+# Paid endpoint by default (about $0.10 / $0.40 per million input / output tokens).
+# "nvidia/nemotron-3.5-super-vl:free" also works but is rate limited.
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-super-vl").strip()
+AI_MODEL_LABEL = os.getenv("AI_MODEL_LABEL", "Nemotron 3.5 Super VL")
+SITE_URL = os.getenv("SITE_URL", "")  # sent to OpenRouter for attribution, optional
+AI_TIMEOUT_SECONDS = 45
+AI_MAX_TOKENS = int(os.getenv("AI_MAX_TOKENS", "700"))
+CACHE_TTL_AI = int(os.getenv("CACHE_TTL_AI", "900"))  # identical prompts reuse the answer
+# Spending guards: AI requests per visitor (IP) per 10 minutes, and upstream calls per hour overall.
+AI_RATE_PER_IP = int(os.getenv("AI_RATE_PER_IP", "30"))
+AI_GLOBAL_PER_HOUR = int(os.getenv("AI_GLOBAL_PER_HOUR", "300"))
+QUESTION_MAX_CHARS = 500

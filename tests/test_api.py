@@ -29,8 +29,7 @@ class TestStockEndpoint:
         assert body["currency_symbol"] == "₹"
         assert body["period_label"] == "1 month"
         assert body["source"]["url"].endswith("RELIANCE.NS")
-        assert "Not investment advice" in body["ai_prompt"]
-        assert "do not have news" in body["ai_prompt"].lower()
+        assert "ai_prompt" not in body  # prompts stay on the server now
 
     def test_nan_prices_do_not_500(self, client, fake_market):
         fake_market.histories[("AAPL", "1mo")] = make_history([100, math.nan, 102])
@@ -69,7 +68,7 @@ class TestCommoditiesEndpoint:
         keys = [a["key"] for a in body["assets"]]
         assert keys == ["nifty", "usdinr", "gold", "silver", "brent"]
         assert all(a["change_basis"] for a in body["assets"])
-        assert "import duty" in body["ai_prompt"]
+        assert "import duty" in next(a for a in body["assets"] if a["key"] == "gold")["note"]
 
     def test_partial_failure_still_returns(self, client, fake_market):
         fake_market.histories[("^NSEI", "1mo")] = make_history([100, 101])
@@ -157,13 +156,12 @@ class TestNews:
         monkeypatch.setattr(news, "fetch_headlines", lambda: self.parse(limit=5))
         body = client.get("/api/crisis").json()
         assert len(body["news"]) == 3
-        assert prompts.CRISIS_MARKER in body["ai_prompt"]
-        assert body["markers"] == {"crisis": "CRISIS_DETECTED", "no_crisis": "NO_CRISIS"}
+        assert "ai_prompt" not in body
 
     def test_crisis_endpoint_no_headlines(self, client, monkeypatch):
         monkeypatch.setattr(news, "fetch_headlines", lambda: [])
         body = client.get("/api/crisis").json()
-        assert body["news"] == [] and body["ai_prompt"] is None
+        assert body["news"] == []
 
     def test_crisis_endpoint_feed_down(self, client, monkeypatch):
         def down():

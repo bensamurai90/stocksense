@@ -19,7 +19,6 @@
         integrity="sha384-SJ+I3dJg+sJEce9OVHQmvC9rdBsK1s2PWpTgyRszuNqNkiAqsN0HivO/4vjD7EE9" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"
         integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
-    <script src="https://js.puter.com/v2/"></script>
 </head>
 
 <body>
@@ -42,17 +41,6 @@
                 </button>
             </nav>
 
-            <details class="settings">
-                <summary aria-label="AI settings">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-                    <span class="settings-label">AI settings</span>
-                </summary>
-                <div class="settings-panel">
-                    <label for="model-selector">AI model</label>
-                    <select id="model-selector" class="input"></select>
-                    <p>Explanations are written by Claude through your Puter account. Puter may ask you to sign in the first time.</p>
-                </div>
-            </details>
         </div>
     </header>
 
@@ -159,7 +147,7 @@
 
                 <div class="sheet">
                     <h2 class="sheet-title" id="ask-title">Ask about this stock</h2>
-                    <p class="sheet-sub">The AI sees only the prices on this page, not news or company results.</p>
+                    <p class="sheet-sub">The AI sees only the prices on this page, not news or company results. Questions can be up to 500 characters.</p>
                     <form id="question-form" class="ask">
                         <label for="question-input" class="sr-only">Your question</label>
                         <input type="text" id="question-input" class="input" maxlength="500"

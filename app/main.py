@@ -6,11 +6,12 @@ import asyncio
 import logging
 from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Path, Query
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from . import config, market, news, prompts
+from . import ai, config, market, news, prompts
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("stocksense")
@@ -21,7 +22,7 @@ if config.CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.CORS_ORIGINS,
-        allow_methods=["GET"],
+        allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
 
@@ -29,6 +30,7 @@ UPSTREAM_ERROR = "Market data provider is unavailable right now. Please try agai
 
 Period = Annotated[str, Query(pattern="^(" + "|".join(config.ALLOWED_PERIODS) + ")$")]
 Ticker = Annotated[str, Path(pattern=config.TICKER_PATTERN)]
+Language = Annotated[str, Query(pattern="^(" + "|".join(prompts.LANGUAGES) + ")$")]
 
 
 @app.get("/api/health")
@@ -48,13 +50,7 @@ async def search_tickers(q: Annotated[str, Query(max_length=50)] = "") -> list[d
         return []  # autocomplete is optional; fail quietly
 
 
-@app.get("/api/stock/{ticker}")
-async def get_stock(ticker: Ticker, period: Period = "1mo") -> dict[str, Any]:
-    """Price history, 52-week range and an AI prompt for one stock.
-
-    Works for Indian (.NS / .BO) and global tickers. A bare symbol like RELIANCE
-    is tried as-is first and then on NSE.
-    """
+async def _stock_snapshot(ticker: str, period: str) -> dict[str, Any]:
     try:
         snap = await asyncio.to_thread(market.get_stock_snapshot, ticker, period)
     except Exception:
@@ -62,18 +58,26 @@ async def get_stock(ticker: Ticker, period: Period = "1mo") -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=UPSTREAM_ERROR) from None
     if snap is None:
         raise HTTPException(status_code=404, detail=f"No price data found for '{ticker.upper()}'.")
-    data = snap.to_dict()
-    data["ai_prompt"] = prompts.stock_summary(data)
+    return snap.to_dict()
+
+
+@app.get("/api/stock/{ticker}")
+async def get_stock(ticker: Ticker, period: Period = "1mo") -> dict[str, Any]:
+    """Price history and 52-week range for one stock.
+
+    Works for Indian (.NS / .BO) and global tickers. A bare symbol like RELIANCE
+    is tried as-is first and then on NSE.
+    """
+    data = await _stock_snapshot(ticker, period)
+    snap_ticker = data["ticker"]
     data["source"] = {
-        "name": f"Yahoo Finance ({snap.ticker})",
-        "url": f"https://finance.yahoo.com/quote/{snap.ticker}",
+        "name": f"Yahoo Finance ({snap_ticker})",
+        "url": f"https://finance.yahoo.com/quote/{snap_ticker}",
     }
     return data
 
 
-@app.get("/api/commodities")
-async def get_commodities() -> dict[str, Any]:
-    """Nifty 50, USD/INR, gold, silver and Brent crude with 1-day changes."""
+async def _macro_assets() -> list[dict[str, Any]]:
     keys = list(market.MACRO_TICKERS)
     results = await asyncio.gather(
         *(asyncio.to_thread(market.fetch_quote, market.MACRO_TICKERS[k][1]) for k in keys),
@@ -87,28 +91,92 @@ async def get_commodities() -> dict[str, Any]:
         quotes[key] = res
     if not quotes:
         raise HTTPException(status_code=502, detail=UPSTREAM_ERROR)
-    assets = market.build_macro_assets(quotes)
+    return market.build_macro_assets(quotes)
+
+
+@app.get("/api/commodities")
+async def get_commodities() -> dict[str, Any]:
+    """Nifty 50, USD/INR, gold, silver and Brent crude with 1-day changes."""
     return {
-        "assets": assets,
-        "ai_prompt": prompts.macro_summary(assets),
+        "assets": await _macro_assets(),
         "source": {"name": "Yahoo Finance", "url": "https://finance.yahoo.com/markets/commodities/"},
     }
 
 
-@app.get("/api/crisis")
-async def get_crisis() -> dict[str, Any]:
-    """Latest macro / geopolitical headlines plus a crisis-scan prompt."""
+async def _headlines() -> list[dict[str, Any]]:
     try:
-        headlines = await asyncio.to_thread(news.fetch_headlines)
+        return await asyncio.to_thread(news.fetch_headlines)
     except Exception:
         log.exception("News fetch failed")
         raise HTTPException(status_code=502, detail="News feed is unavailable right now.") from None
-    return {
-        "news": headlines,
-        "ai_prompt": prompts.crisis_scan(headlines) if headlines else None,
-        "markers": {"crisis": prompts.CRISIS_MARKER, "no_crisis": prompts.NO_CRISIS_MARKER},
-        "source": {"name": "Google News", "url": news.BROWSE_URL},
-    }
+
+
+@app.get("/api/crisis")
+async def get_crisis() -> dict[str, Any]:
+    """Latest macro / geopolitical headlines."""
+    return {"news": await _headlines(), "source": {"name": "Google News", "url": news.BROWSE_URL}}
+
+
+# ---------------------------------------------------------------------------
+# AI explanations. The server builds every prompt; the key never leaves it.
+# ---------------------------------------------------------------------------
+
+
+def _client_ip(request: Request) -> str:
+    # Render (like most hosts) puts the visitor's address first in X-Forwarded-For.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
+async def _explain(request: Request, prompt: str) -> dict[str, Any]:
+    try:
+        ai.check_visitor(_client_ip(request))
+        text = await asyncio.to_thread(ai.complete, prompt)
+    except ai.AIUnavailableError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from None
+    except ai.RateLimitedError as err:
+        raise HTTPException(status_code=429, detail=str(err)) from None
+    except ai.AIError as err:
+        raise HTTPException(status_code=502, detail=str(err)) from None
+    return {"text": text, "model": config.AI_MODEL_LABEL}
+
+
+@app.get("/api/ai/status")
+async def ai_status() -> dict[str, Any]:
+    return {"enabled": ai.configured(), "model": config.AI_MODEL_LABEL}
+
+
+@app.get("/api/ai/today")
+async def explain_today(request: Request) -> dict[str, Any]:
+    return await _explain(request, prompts.macro_summary(await _macro_assets()))
+
+
+@app.get("/api/ai/news")
+async def explain_news(request: Request) -> dict[str, Any]:
+    headlines = await _headlines()
+    if not headlines:
+        return {"text": "", "model": config.AI_MODEL_LABEL, "crisis": None}
+    result = await _explain(request, prompts.crisis_scan(headlines))
+    crisis, body = prompts.parse_crisis(result["text"])
+    return {**result, "text": body, "crisis": crisis}
+
+
+@app.get("/api/ai/stock/{ticker}")
+async def explain_stock(request: Request, ticker: Ticker, period: Period = "1mo", lang: Language = "english"):
+    data = await _stock_snapshot(ticker, period)
+    return await _explain(request, prompts.stock_summary(data, lang))
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=2, max_length=config.QUESTION_MAX_CHARS)
+    period: str = Field(default="1mo", pattern="^(" + "|".join(config.ALLOWED_PERIODS) + ")$")
+    lang: str = Field(default="english", pattern="^(" + "|".join(prompts.LANGUAGES) + ")$")
+
+
+@app.post("/api/ai/ask/{ticker}")
+async def ask_about_stock(request: Request, ticker: Ticker, body: Question) -> dict[str, Any]:
+    data = await _stock_snapshot(ticker, body.period)
+    return await _explain(request, prompts.stock_question(data, body.question.strip(), body.lang))
 
 
 # Static frontend last, so /api routes take precedence. Resolved from this file,

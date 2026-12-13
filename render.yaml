@@ -14,3 +14,7 @@ services:
     envVars:
       - key: LOG_LEVEL
         value: INFO
+      - key: OPENROUTER_API_KEY
+        sync: false            # secret: Render asks for it in the dashboard, never stored here
+      - key: OPENROUTER_MODEL
+        value: nvidia/nemotron-3.5-super-vl
