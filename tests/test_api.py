@@ -63,7 +63,7 @@ class TestStockEndpoint:
 class TestCommoditiesEndpoint:
     def test_shape(self, client, fake_market):
         for ticker in ("^NSEI", "USDINR=X", "GC=F", "SI=F", "BZ=F"):
-            fake_market.histories[(ticker, "5d")] = make_history([100, 101])
+            fake_market.histories[(ticker, "1mo")] = make_history([100, 101])
         body = client.get("/api/commodities").json()
         keys = [a["key"] for a in body["assets"]]
         assert keys == ["nifty", "usdinr", "gold", "silver", "brent"]
@@ -71,8 +71,8 @@ class TestCommoditiesEndpoint:
         assert "import duty" in body["ai_prompt"]
 
     def test_partial_failure_still_returns(self, client, fake_market):
-        fake_market.histories[("^NSEI", "5d")] = make_history([100, 101])
-        fake_market.histories[("GC=F", "5d")] = RuntimeError("down")
+        fake_market.histories[("^NSEI", "1mo")] = make_history([100, 101])
+        fake_market.histories[("GC=F", "1mo")] = RuntimeError("down")
         body = client.get("/api/commodities").json()
         gold = next(a for a in body["assets"] if a["key"] == "gold")
         assert gold["price"] is None

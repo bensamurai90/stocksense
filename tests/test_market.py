@@ -131,7 +131,18 @@ class TestMacroAssets:
         assert a["silver"]["price"] is None
 
     def test_fetch_quote_uses_last_two_closes(self, fake_market):
-        fake_market.histories[("GC=F", "5d")] = make_history([100, 101, 102, 104])
+        fake_market.histories[("GC=F", "1mo")] = make_history([100, 101, 102, 104])
         q = market.fetch_quote("GC=F")
         assert q["price"] == 104
         assert q["change_pct"] == pytest.approx((104 - 102) / 102 * 100, abs=1e-3)
+
+
+def test_fetch_quote_includes_sparkline_without_nans(fake_market):
+    import math as _m
+
+    fake_market.histories[("BZ=F", "1mo")] = make_history([70, _m.nan, 72, 71])
+    q = market.fetch_quote("BZ=F")
+    assert q["spark"] == [70, 72, 71]
+    assets = {a["key"]: a for a in market.build_macro_assets({"brent": q})}
+    assert assets["brent"]["spark"] == [70, 72, 71]
+    assert assets["gold"]["spark"] == []

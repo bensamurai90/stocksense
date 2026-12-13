@@ -251,14 +251,15 @@ INTL_PRICE_NOTE = (
 
 
 def fetch_quote(ticker: str) -> dict[str, Any]:
-    """Latest close and 1-day change, from a 5-day daily history."""
-    c = closes(fetch_history(ticker, "5d"))
+    """Latest close, 1-day change and a 1-month series of closes for a sparkline."""
+    c = closes(fetch_history(ticker, "1mo"))
     if c.empty:
-        return {"price": None, "change_pct": None, "as_of": None}
+        return {"price": None, "change_pct": None, "as_of": None, "spark": []}
     return {
         "price": clean_number(c.iloc[-1]),
         "change_pct": percent_change(c.iloc[-2], c.iloc[-1]) if len(c) > 1 else None,
         "as_of": c.index[-1].strftime("%Y-%m-%d"),
+        "spark": [clean_number(v) for v in c],
     }
 
 
@@ -277,7 +278,7 @@ def build_macro_assets(quotes: dict[str, dict[str, Any]]) -> list[dict[str, Any]
         return clean_number(price / TROY_OUNCE_GRAMS * grams * rate, 2)
 
     def q(key: str) -> dict[str, Any]:
-        return quotes.get(key) or {"price": None, "change_pct": None, "as_of": None}
+        return quotes.get(key) or {"price": None, "change_pct": None, "as_of": None, "spark": []}
 
     # The gold/silver % change is the change of the USD futures price. The rupee price
     # also moves with USD/INR, so change_basis says which one the number refers to.
@@ -326,6 +327,9 @@ def build_macro_assets(quotes: dict[str, dict[str, Any]]) -> list[dict[str, Any]
     for a in assets:
         a["label"] = MACRO_TICKERS[a["key"]][0]
         a["as_of"] = q(a["key"])["as_of"]
+        # Sparkline: shape of the last month. Gold/silver use the USD price, which is
+        # the series the 1-day change refers to as well.
+        a["spark"] = q(a["key"]).get("spark", [])
         if a["key"] in ("gold", "silver"):
             a["change_basis"] = "USD price, 1 day"
         else:
