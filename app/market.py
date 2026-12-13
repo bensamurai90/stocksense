@@ -158,18 +158,23 @@ def search_symbols(query: str) -> list[dict[str, str]]:
 
 
 def resolve_ticker(ticker: str, period: str) -> tuple[str, pd.DataFrame]:
-    """Try the ticker as typed; if it has no data and no exchange hint, try NSE (.NS)."""
+    """Find the listing a typed symbol refers to.
+
+    A bare symbol (no suffix like .NS, no ^ or =) is tried on NSE first, since this is
+    an India-first app and Yahoo errors (slowly) on bare Indian symbols like RELIANCE.
+    If NSE has no data it falls back to the symbol as typed (AAPL, MSFT ...).
+    """
     ticker = ticker.upper()
+    if has_exchange_hint(ticker):
+        return ticker, fetch_history(ticker, period)
+    nse = f"{ticker}.NS"
     try:
-        hist = fetch_history(ticker, period)
+        hist = fetch_history(nse, period)
     except Exception:
-        if has_exchange_hint(ticker):
-            raise
         hist = pd.DataFrame()
-    if closes(hist).empty and not has_exchange_hint(ticker):
-        nse = f"{ticker}.NS"
-        return nse, fetch_history(nse, period)
-    return ticker, hist
+    if not closes(hist).empty:
+        return nse, hist
+    return ticker, fetch_history(ticker, period)
 
 
 @dataclass

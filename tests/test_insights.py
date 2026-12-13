@@ -95,3 +95,21 @@ def test_context_text_formats_fundamentals():
     assert "Profit margin: 8.0%" in text
     assert "50% of the way from low to high" in text
     assert "Recent news: none found" in text
+
+
+def test_missing_fundamentals_framed_as_tool_limit():
+    snap = {
+        "ticker": "X.NS",
+        "currency": "INR",
+        "currency_symbol": "₹",
+        "as_of": "2026-12-11",
+        "current_price": 100.0,
+        "day_change_pct": 1.0,
+        "period_change_pct": 2.0,
+        "period_label": "1 month",
+        "high_52w": 120.0,
+        "low_52w": 80.0,
+    }
+    q = prompts.stock_question(snap, {}, "What should I watch?")
+    assert "a data-access limit of StockSense, not a fact about the company" in q
+    assert "never present it as a risk" in q

@@ -87,17 +87,38 @@ class TestComplete:
         with pytest.raises(ai.AIError, match="empty"):
             ai.complete("p")
 
-    def test_empty_answer_after_thinking_retries_without_reasoning(self, monkeypatch):
+    def test_cut_off_answer_is_retried_with_more_room(self, monkeypatch):
         bodies = []
 
         def post(body):
             bodies.append(dict(body))
-            return reply("", finish="length") if len(bodies) == 1 else reply("Answer without reasoning.")
+            if len(bodies) == 1:
+                return reply("**Short answer.** The stock fell while the Nifty was flat (+", finish="length")
+            return reply("**Short answer.** Complete answer.\n\nNot investment advice.")
 
         monkeypatch.setattr(ai, "_post", post)
-        assert ai.complete("p", max_tokens=2000, light_reasoning=True) == "Answer without reasoning."
-        assert bodies[0]["reasoning"] == {"max_tokens": 700, "exclude": True}
-        assert bodies[1]["reasoning"] == {"effort": "none"}
+        assert ai.complete("p", max_tokens=1000).endswith("Not investment advice.")
+        assert bodies[1]["max_tokens"] == 1500 and bodies[1]["reasoning"] == {"effort": "none"}
+
+    def test_still_cut_off_after_retry_is_trimmed_and_labelled(self, monkeypatch):
+        cut = "First full sentence. Second full sentence. Third one stops mid (+"
+        monkeypatch.setattr(ai, "_post", lambda b: reply(cut, finish="length"))
+        text = ai.complete("p")
+        assert text.startswith("First full sentence. Second full sentence.")
+        assert "mid (+" not in text and "cut short" in text
+
+    def test_empty_after_length_retries_then_fails(self, monkeypatch):
+        monkeypatch.setattr(ai, "_post", lambda b: reply("", finish="length"))
+        with pytest.raises(ai.AIError, match="empty"):
+            ai.complete("p")
+
+    def test_ask_uses_reasoning_off(self, client, fake_market, monkeypatch):
+        fake_market.histories[("TCS.NS", "1mo")] = make_history([100, 110])
+        seen = []
+        monkeypatch.setattr(ai, "_post", lambda b: seen.append(b) or reply("ok"))
+        client.post("/api/ai/ask/TCS.NS", json={"question": "Is it risky?"})
+        assert seen[0]["reasoning"] == {"effort": "none"}
+        assert seen[0]["max_tokens"] == config.AI_ASK_MAX_TOKENS
 
     def test_content_parts(self, monkeypatch):
         monkeypatch.setattr(
