@@ -36,8 +36,12 @@ def _is_web_link(url: str) -> bool:
 
 def _clean_title(title: str, source: str) -> str:
     """Google appends ' - Source Name' to every title; we show the source separately."""
-    suffix = f" - {source}"
-    return title[: -len(suffix)].rstrip() if source and title.endswith(suffix) else title
+    if not source:
+        return title
+    for sep in (" - ", " | "):
+        while title.endswith(f"{sep}{source}"):
+            title = title[: -len(sep + source)].rstrip()
+    return title
 
 
 _WORD = re.compile(r"[a-z0-9]{3,}")
@@ -64,7 +68,8 @@ def _words(title: str) -> set[str]:
 
 
 def _distinctive(words: set[str]) -> set[str]:
-    return {w for w in words if len(w) >= 5 and w not in _COMMON}
+    # Crude singular form, so "tariffs" and "tariff" match.
+    return {w[:-1] if w.endswith("s") else w for w in words if len(w) >= 5 and w not in _COMMON}
 
 
 def is_near_duplicate(title: str, seen: list[set[str]]) -> bool:
