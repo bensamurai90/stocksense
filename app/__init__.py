@@ -1,0 +1,1 @@
+"""StockSense India backend package."""

@@ -1,0 +1,20 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Python version comes from .python-version (3.13, the version CI tests).
+services:
+  - type: web
+    name: stocksense
+    runtime: python
+    plan: free
+    region: singapore        # closest Render region to India
+    branch: main             # the live service runs improve/overhaul until that is merged
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: LOG_LEVEL
+        value: INFO
+      - key: OPENROUTER_API_KEY
+        sync: false            # secret: Render asks for it in the dashboard, never stored here
+      - key: OPENROUTER_MODEL
+        value: nvidia/nemotron-3.5-super-vl
