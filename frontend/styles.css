@@ -295,6 +295,8 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 .sources a { color: var(--ink); text-decoration: none; }
 .sources a:hover { color: var(--violet); text-decoration: underline; }
 .sources small { display: block; color: var(--slate); font-size: var(--t-sm); }
+/* Adjacent citations [1][3] would read as "13" */
+.reading a.cite + a.cite::before { content: ","; color: var(--slate); padding-right: 1px; }
 .reading a.cite {
     font-family: var(--sans); font-size: 0.72em; font-weight: 600; vertical-align: super; line-height: 0;
     text-decoration: none; color: var(--violet); padding: 0 1px;
