@@ -1,4 +1,5 @@
 import math
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import feedparser
@@ -83,30 +84,59 @@ class TestCommoditiesEndpoint:
 
 
 RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
-<item><title>RBI holds rates</title><link>https://example.com/a</link>
+<item><title>Rupee slips past 92 - Example Wire</title><link>https://example.com/fx</link>
+<pubDate>Sat, 12 Dec 2026 09:00:00 GMT</pubDate><source url="https://w.com">Example Wire</source></item>
+<item><title>RBI holds rates - Example News</title><link>https://example.com/a</link>
 <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate><source url="https://x.com">Example News</source></item>
-<item><title>Bad link item</title><link>javascript:alert(1)</link></item>
-<item><title>Oil jumps</title><link>https://example.com/b</link></item>
+<item><title>Bad link item</title><link>javascript:alert(1)</link><pubDate>Sat, 12 Dec 2026 10:00:00 GMT</pubDate></item>
+<item><title>Iran war oil shock (April story)</title><link>https://example.com/old</link>
+<pubDate>Tue, 07 Apr 2026 07:00:00 GMT</pubDate></item>
+<item><title>Undated item</title><link>https://example.com/b</link></item>
+<item><title>Sensex hits record</title><link>https://example.com/c</link>
+<pubDate>Sun, 13 Dec 2026 06:30:00 GMT</pubDate></item>
 </channel></rss>"""
+
+NOW = datetime(2026, 12, 13, 18, 0, tzinfo=timezone.utc)
 
 
 class TestNews:
-    def test_parse_entries_filters_unsafe_links(self):
-        items = news.parse_entries(feedparser.parse(RSS), limit=5)
-        assert [i["title"] for i in items] == ["RBI holds rates", "Oil jumps"]
-        assert items[0]["source"] == "Example News"
-        assert items[0]["published"].startswith("2026-12-11T10:00:00")
-        assert items[1]["published"] is None
+    def parse(self, **kw):
+        return news.parse_entries(feedparser.parse(RSS), limit=kw.pop("limit", 10), now=NOW, **kw)
 
-    def test_parse_entries_limit(self):
-        assert len(news.parse_entries(feedparser.parse(RSS), limit=1)) == 1
+    def test_newest_first_and_old_or_undated_dropped(self):
+        assert [i["title"] for i in self.parse(max_age_hours=72)] == [
+            "Sensex hits record",
+            "Rupee slips past 92",
+            "RBI holds rates",
+        ]
+
+    def test_age_window(self):
+        assert [i["title"] for i in self.parse(max_age_hours=36)] == ["Sensex hits record", "Rupee slips past 92"]
+
+    def test_source_suffix_removed_from_title(self):
+        item = next(i for i in self.parse() if i["link"].endswith("/a"))
+        assert item["title"] == "RBI holds rates" and item["source"] == "Example News"
+        assert item["published"].startswith("2026-12-11T10:00:00")
+
+    def test_limit_keeps_newest(self):
+        assert [i["title"] for i in self.parse(limit=1)] == ["Sensex hits record"]
+
+    def test_feed_url_asks_for_recent_stories(self):
+        assert "when%3A2d" in news.FEED_URL
+        assert "OR" in news.FEED_URL
+
+    def test_crisis_prompt_has_dates_and_ages(self):
+        items = self.parse()
+        prompt = prompts.crisis_scan(items, now=NOW)
+        assert "Today is 13 December 2026" in prompt
+        assert "1. Sensex hits record (Unknown source, 11 hours ago)" in prompt
+        assert "(Example News, 2 days ago)" in prompt
 
     def test_crisis_endpoint(self, client, monkeypatch):
-        monkeypatch.setattr(news, "fetch_headlines", lambda: news.parse_entries(feedparser.parse(RSS), 5))
+        monkeypatch.setattr(news, "fetch_headlines", lambda: self.parse(limit=5))
         body = client.get("/api/crisis").json()
-        assert len(body["news"]) == 2
+        assert len(body["news"]) == 3
         assert prompts.CRISIS_MARKER in body["ai_prompt"]
-        assert "1. RBI holds rates" in body["ai_prompt"]
         assert body["markers"] == {"crisis": "CRISIS_DETECTED", "no_crisis": "NO_CRISIS"}
 
     def test_crisis_endpoint_no_headlines(self, client, monkeypatch):

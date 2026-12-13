@@ -22,7 +22,14 @@ CACHE_TTL_SEARCH = int(os.getenv("CACHE_TTL_SEARCH", "3600"))
 
 UPSTREAM_TIMEOUT_SECONDS = 8
 
-NEWS_QUERY = "india war oil economy RBI crisis"
+# Any of these topics, about India. Google News search treats bare words as "all must
+# match", which only finds big crisis stories, so the topics are OR-ed together.
+NEWS_QUERY = 'India (RBI OR rupee OR inflation OR Sensex OR Nifty OR "oil prices" OR war OR sanctions OR tariffs)'
+# Without a when: window, Google News returns the most relevant stories, which can be
+# months old. The server also drops anything older than NEWS_MAX_AGE_HOURS, in case
+# Google ignores the window.
+NEWS_WINDOW = "when:2d"
+NEWS_MAX_AGE_HOURS = int(os.getenv("NEWS_MAX_AGE_HOURS", "72"))
 NEWS_MAX_ITEMS = 5
 
 # Comma-separated list of extra origins allowed to call the API from a browser.

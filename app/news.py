@@ -1,4 +1,11 @@
-"""Headline fetching from the Google News RSS search feed."""
+"""Headline fetching from the Google News RSS search feed.
+
+Google News search feeds are ordered by relevance, not date, and without a
+`when:` window they happily return stories that are months old. So we:
+  1. ask for a recent window (config.NEWS_WINDOW),
+  2. drop anything older than config.NEWS_MAX_AGE_HOURS ourselves, and
+  3. sort newest first before taking the top few.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +13,7 @@ import calendar
 import logging
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import feedparser
@@ -16,38 +23,55 @@ from .cache import ttl_cache
 
 log = logging.getLogger(__name__)
 
-_PARAMS = {"q": config.NEWS_QUERY, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
-FEED_URL = "https://news.google.com/rss/search?" + urllib.parse.urlencode(_PARAMS)
-BROWSE_URL = "https://news.google.com/search?" + urllib.parse.urlencode(_PARAMS)
+_FEED_PARAMS = {"q": f"{config.NEWS_QUERY} {config.NEWS_WINDOW}", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
+FEED_URL = "https://news.google.com/rss/search?" + urllib.parse.urlencode(_FEED_PARAMS)
+BROWSE_URL = "https://news.google.com/search?" + urllib.parse.urlencode(_FEED_PARAMS)
 
 
 def _is_web_link(url: str) -> bool:
     return urllib.parse.urlparse(url).scheme in ("http", "https")
 
 
-def parse_entries(feed: Any, limit: int) -> list[dict[str, Any]]:
+def _clean_title(title: str, source: str) -> str:
+    """Google appends ' - Source Name' to every title; we show the source separately."""
+    suffix = f" - {source}"
+    return title[: -len(suffix)].rstrip() if source and title.endswith(suffix) else title
+
+
+def parse_entries(
+    feed: Any,
+    limit: int,
+    max_age_hours: int = config.NEWS_MAX_AGE_HOURS,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Newest-first headlines published within max_age_hours.
+
+    Entries without a publish date are dropped: we can't show them as current news.
+    """
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=max_age_hours)
     items = []
     for entry in feed.entries:
         link = entry.get("link", "")
-        title = entry.get("title", "").strip()
-        if not title or not _is_web_link(link):  # never pass javascript: or data: links on
+        raw_title = entry.get("title", "").strip()
+        if not raw_title or not _is_web_link(link):  # never pass javascript: or data: links on
             continue
-        published = None
-        if entry.get("published_parsed"):
-            ts = calendar.timegm(entry.published_parsed)
-            published = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
-        source = entry.get("source") or {}
+        if not entry.get("published_parsed"):
+            continue
+        published = datetime.fromtimestamp(calendar.timegm(entry.published_parsed), tz=timezone.utc)
+        if published < cutoff:
+            continue
+        source = (entry.get("source") or {}).get("title") or "Unknown source"
         items.append(
             {
-                "title": title,
-                "source": source.get("title") or "Unknown source",
+                "title": _clean_title(raw_title, source),
+                "source": source,
                 "link": link,
-                "published": published,
+                "published": published.isoformat(),
             }
         )
-        if len(items) >= limit:
-            break
-    return items
+    items.sort(key=lambda i: i["published"], reverse=True)
+    return items[:limit]
 
 
 @ttl_cache(config.CACHE_TTL_NEWS)
@@ -59,4 +83,6 @@ def fetch_headlines(limit: int = config.NEWS_MAX_ITEMS) -> list[dict[str, Any]]:
     feed = feedparser.parse(raw)
     if feed.bozo and not feed.entries:
         raise RuntimeError(f"Could not parse news feed: {feed.bozo_exception}")
-    return parse_entries(feed, limit)
+    items = parse_entries(feed, limit)
+    log.info("News feed: %d entries, %d within %dh", len(feed.entries), len(items), config.NEWS_MAX_AGE_HOURS)
+    return items

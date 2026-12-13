@@ -87,6 +87,19 @@ function formatDay(isoDay, withWeekday = false) {
     return parseDay(isoDay).toLocaleDateString('en-IN', opts);
 }
 
+/** "5 hours ago", "yesterday, 3:30 pm" style age for a headline. */
+function formatAge(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const minutes = Math.round((Date.now() - d.getTime()) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+    return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
 function formatDateTime(iso) {
     if (!iso) return '';
     const d = new Date(iso);
@@ -344,7 +357,7 @@ async function loadNews() {
         setLink('news-source', data.source);
 
         if (!data.news.length) {
-            list.innerHTML = '<li class="empty">No headlines right now. Check back later.</li>';
+            list.innerHTML = '<li class="empty">No headlines from the past few days. Check back later.</li>';
             aiEl.innerHTML = '<p class="muted">There is nothing to explain yet.</p>';
             return;
         }
@@ -353,7 +366,7 @@ async function loadNews() {
             <li class="headline">
                 <div>
                     <a href="${escapeHTML(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHTML(item.title)}</a>
-                    <small>${escapeHTML(item.source)}${item.published ? `, ${escapeHTML(formatDateTime(item.published))}` : ''}</small>
+                    <small>${escapeHTML(item.source)}${item.published ? `, <time datetime="${escapeHTML(item.published)}" title="${escapeHTML(formatDateTime(item.published))}">${escapeHTML(formatAge(item.published))}</time>` : ''}</small>
                 </div>
             </li>`).join('');
 

@@ -9,6 +9,7 @@ explanations to beginners.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 GROUNDING_RULES = """Rules:
@@ -65,9 +66,21 @@ In 3-4 sentences: describe what moved and by how much, what moves like these usu
 {GROUNDING_RULES}"""
 
 
-def crisis_scan(headlines: list[dict[str, Any]]) -> str:
-    numbered = "\n".join(f"{i}. {h['title']} ({h['source']})" for i, h in enumerate(headlines, 1))
-    return f"""Here are the latest headlines from a Google News search for Indian macro and geopolitical news:
+def _age(published: str | None, now: datetime) -> str:
+    if not published:
+        return "date unknown"
+    hours = int((now - datetime.fromisoformat(published)).total_seconds() // 3600)
+    if hours < 1:
+        return "under an hour ago"
+    return f"{hours} hour{'s' if hours != 1 else ''} ago" if hours < 48 else f"{hours // 24} days ago"
+
+
+def crisis_scan(headlines: list[dict[str, Any]], now: datetime | None = None) -> str:
+    now = now or datetime.now(timezone.utc)
+    numbered = "\n".join(
+        f"{i}. {h['title']} ({h['source']}, {_age(h.get('published'), now)})" for i, h in enumerate(headlines, 1)
+    )
+    return f"""Today is {now:%d %B %Y}. Here are the newest headlines from the past few days, from a Google News search for Indian economic, market and geopolitical news:
 {numbered}
 
 Based ONLY on these headlines, is there a major macroeconomic or geopolitical crisis that could affect Indian investors?
