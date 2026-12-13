@@ -55,8 +55,8 @@ AI_MODEL_LABEL = os.getenv("AI_MODEL_LABEL", "Nemotron 3.5 Super VL")
 SITE_URL = os.getenv("SITE_URL", "")  # sent to OpenRouter for attribution, optional
 AI_TIMEOUT_SECONDS = 45
 AI_MAX_TOKENS = int(os.getenv("AI_MAX_TOKENS", "700"))
-# Q&A uses light reasoning, which shares this budget with the visible answer.
-AI_ASK_MAX_TOKENS = int(os.getenv("AI_ASK_MAX_TOKENS", "2000"))
+# Q&A answers are longer (about 120-220 words); reasoning is off, so this is all answer.
+AI_ASK_MAX_TOKENS = int(os.getenv("AI_ASK_MAX_TOKENS", "1000"))
 CACHE_TTL_AI = int(os.getenv("CACHE_TTL_AI", "900"))  # identical prompts reuse the answer
 # Spending guards: AI requests per visitor (IP) per 10 minutes, and upstream calls per hour overall.
 AI_RATE_PER_IP = int(os.getenv("AI_RATE_PER_IP", "30"))

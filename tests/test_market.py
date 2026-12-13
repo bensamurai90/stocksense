@@ -78,21 +78,25 @@ class TestResolveTicker:
         symbol, _ = market.resolve_ticker("reliance", "1mo")
         assert symbol == "RELIANCE.NS"
 
-    def test_global_ticker_used_as_is(self, fake_market):
+    def test_nse_tried_first_for_bare_symbols(self, fake_market):
+        fake_market.histories[("RELIANCE.NS", "1mo")] = make_history([1, 2])
+        market.resolve_ticker("RELIANCE", "1mo")
+        assert fake_market.calls == [("RELIANCE.NS", "1mo")]  # no failing bare-symbol lookup first
+
+    def test_global_ticker_falls_back_to_symbol_as_typed(self, fake_market):
         fake_market.histories[("AAPL", "1mo")] = make_history([1, 2])
         symbol, _ = market.resolve_ticker("AAPL", "1mo")
         assert symbol == "AAPL"
-        assert ("AAPL.NS", "1mo") not in fake_market.calls
 
     def test_no_fallback_when_exchange_given(self, fake_market):
         symbol, hist = market.resolve_ticker("NOPE.BO", "1mo")
         assert symbol == "NOPE.BO" and hist.empty
         assert ("NOPE.BO.NS", "1mo") not in fake_market.calls
 
-    def test_error_on_bare_symbol_still_tries_nse(self, fake_market):
-        fake_market.histories[("INFY", "1mo")] = RuntimeError("yahoo hiccup")
-        fake_market.histories[("INFY.NS", "1mo")] = make_history([1, 2])
-        assert market.resolve_ticker("INFY", "1mo")[0] == "INFY.NS"
+    def test_nse_error_falls_back_to_symbol_as_typed(self, fake_market):
+        fake_market.histories[("MSFT.NS", "1mo")] = RuntimeError("yahoo hiccup")
+        fake_market.histories[("MSFT", "1mo")] = make_history([1, 2])
+        assert market.resolve_ticker("MSFT", "1mo")[0] == "MSFT"
 
 
 class TestMacroAssets:

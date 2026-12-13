@@ -16,6 +16,7 @@ from typing import Any
 
 GROUNDING_RULES = """Rules:
 - Use only the data given above. You do not have news, company filings, analyst reports or any other live information.
+- Data that isn't available is a limit of this tool, not a fact about the market or company; don't treat it as a risk or a warning sign.
 - Do not invent reasons, events or sources. If you mention a possible cause, label it clearly as a general possibility, not a fact.
 - Write for a beginner. No jargon; if a term is unavoidable, explain it in a few words.
 - End with: "Not investment advice."
@@ -122,7 +123,10 @@ def stock_context(s: dict[str, Any], ctx: dict[str, Any], now: datetime | None =
         if f.get("summary"):
             lines.append(f"- Business: {f['summary']}")
     else:
-        lines.append("Fundamentals: not available (no P/E, earnings or balance-sheet data).")
+        lines.append(
+            "Fundamentals: not available in this tool (a data-access limit of StockSense, "
+            "not a fact about the company)."
+        )
 
     lines.append("")
     items = ctx.get("news") or []
@@ -141,6 +145,7 @@ ANSWER_STYLE = """How to answer:
 - Then 2-4 short bullet points with the specific numbers that support it. Explain any term a beginner may not know (RSI, P/E, volatility) in a few words the first time.
 - When a news item helps explain something, cite it like [2]. If the news doesn't explain a move, say the data doesn't show why.
 - If the question needs information that isn't in the fact sheet, say what's missing and where to look (the company's exchange filings, annual report, or quarterly results).
+- Missing data (such as fundamentals) is a limit of this tool, not something about the company. Mention it at most once, briefly, and never present it as a risk, a warning sign or something to keep an eye on.
 - About 120-220 words. No headings. Never tell the user to buy, sell or hold.
 - End with: "Not investment advice."
 """

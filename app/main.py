@@ -66,7 +66,7 @@ async def get_stock(ticker: Ticker, period: Period = "1mo") -> dict[str, Any]:
     """Price history and 52-week range for one stock.
 
     Works for Indian (.NS / .BO) and global tickers. A bare symbol like RELIANCE
-    is tried as-is first and then on NSE.
+    is tried on NSE first, then as typed (AAPL).
     """
     data = await _stock_snapshot(ticker, period)
     snap_ticker = data["ticker"]
@@ -200,7 +200,7 @@ async def ask_about_stock(request: Request, ticker: Ticker, body: Question) -> d
     ctx = await insights.build_context(data)
     history = [{"question": t.question.strip(), "answer": t.answer.strip()[:1500]} for t in body.history[-3:]]
     prompt = prompts.stock_question(data, ctx, body.question.strip(), history)
-    result = await _explain(request, prompt, max_tokens=config.AI_ASK_MAX_TOKENS, light_reasoning=True)
+    result = await _explain(request, prompt, max_tokens=config.AI_ASK_MAX_TOKENS)
     return {
         **result,
         "sources": _cited_sources(result["text"], ctx["news"]),

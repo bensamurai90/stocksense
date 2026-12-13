@@ -100,7 +100,7 @@ def _post(body: dict[str, Any]) -> dict[str, Any]:
     headers = {
         "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
-        "X-OpenRouter-Title": "StockSense India",
+        "X-OpenRouter-Title": "StockSense",
     }
     if config.SITE_URL:
         headers["HTTP-Referer"] = config.SITE_URL
@@ -118,10 +118,22 @@ def _error_message(err: urllib.error.HTTPError) -> str:
 
 
 REASONING_OFF = {"effort": "none"}
-# For open questions a little thinking helps; the reasoning text itself isn't returned.
-# An explicit token budget, not an effort level: in production "low" effort still let
-# the model spend the whole max_tokens on thinking and return an empty answer.
+# Only used if a model refuses to switch reasoning off. Nemotron ignored this budget in
+# production (it spent the whole max_tokens thinking), so nothing asks for it by choice.
 REASONING_LIGHT = {"max_tokens": 700, "exclude": True}
+TRUNCATED_NOTE = "\n\n*(This answer was cut short. Ask again for the rest.)*"
+
+
+def trim_to_last_sentence(text: str) -> str:
+    """Cut a truncated answer back to its last complete sentence or line."""
+    best = -1
+    for end in (". ", ".\n", "! ", "?\n", "? ", "!\n", ")\n"):
+        best = max(best, text.rfind(end))
+    if text.rstrip().endswith((".", "!", "?")):
+        best = max(best, len(text.rstrip()) - 1)
+    if best < len(text) * 0.4:  # nothing sensible to cut back to
+        return text.rstrip()
+    return text[: best + 1].rstrip()
 
 
 def _complete_uncached(prompt: str, max_tokens: int, reasoning: dict[str, Any]) -> str:
@@ -162,25 +174,34 @@ def _complete_uncached(prompt: str, max_tokens: int, reasoning: dict[str, Any]) 
             raise AIError("The AI service didn't respond. Try again in a minute.") from None
 
         text, finish = _extract_text(data)
-        if text:
+        usage = data.get("usage") or {}
+        log.info(
+            "OpenRouter answer: finish_reason=%s completion_tokens=%s reasoning_tokens=%s",
+            finish,
+            usage.get("completion_tokens"),
+            (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+        )
+        if text and finish != "length":
             return text
-        log.warning("OpenRouter returned empty content (finish_reason=%s, reasoning=%s)", finish, body["reasoning"])
-        # Thinking used up the budget: answer again without reasoning rather than fail.
-        if attempt == 1 and finish == "length" and body["reasoning"] != REASONING_OFF:
+        log.warning(
+            "OpenRouter answer %s (finish_reason=%s, reasoning=%s)",
+            "cut off" if text else "empty",
+            finish,
+            body["reasoning"],
+        )
+        # Hit the length limit: ask once more with reasoning off and more room,
+        # rather than show half an answer.
+        if attempt == 1 and finish == "length":
             body["reasoning"] = dict(REASONING_OFF)
+            body["max_tokens"] = int(max_tokens * 1.5)
             continue
+        if text:  # still cut off after the retry: end at the last full sentence and say so
+            return trim_to_last_sentence(text) + TRUNCATED_NOTE
         raise AIError("The AI returned an empty answer. Try again.")
     raise AIError("The AI service returned an error. Try again in a minute.")
 
 
 @ttl_cache(config.CACHE_TTL_AI, maxsize=512)
-def _complete_cached(prompt: str, max_tokens: int, light_reasoning: bool) -> str:
-    return _complete_uncached(prompt, max_tokens, REASONING_LIGHT if light_reasoning else REASONING_OFF)
-
-
-def complete(prompt: str, max_tokens: int = config.AI_MAX_TOKENS, light_reasoning: bool = False) -> str:
+def complete(prompt: str, max_tokens: int = config.AI_MAX_TOKENS) -> str:
     """Answer for a prompt. Identical prompts within CACHE_TTL_AI reuse the answer (errors are not cached)."""
-    return _complete_cached(prompt, max_tokens, light_reasoning)
-
-
-complete.cache_clear = _complete_cached.cache_clear  # type: ignore[attr-defined]
+    return _complete_uncached(prompt, max_tokens, REASONING_OFF)

@@ -26,7 +26,7 @@ A short conversation about one stock, with suggested questions to start. For eac
 - **Fundamentals** (P/E, market cap, margins, sector) when Yahoo provides them. Yahoo often refuses this data to cloud servers, so answers say when it's missing
 - The last three questions and answers, so follow-ups work
 
-Answers open with a one-line direct answer, then the numbers behind it. Q&A uses light model reasoning; the other explanations don't.
+Answers open with a one-line direct answer, then the numbers behind it. Model reasoning is switched off for every explanation: with it on, Nemotron sometimes spent the whole length allowance thinking. If an answer is ever cut off, the server asks again with more room, and as a last resort ends it at the last full sentence and says so.
 
 ### What the AI does and doesn't know
 
