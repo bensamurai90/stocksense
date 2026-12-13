@@ -57,7 +57,7 @@ class TestComplete:
 
         monkeypatch.setattr(ai, "_post", post)
         assert ai.complete("p") == "ok"
-        assert bodies[1]["reasoning"] == {"effort": "low", "exclude": True}
+        assert bodies[1]["reasoning"] == ai.REASONING_LIGHT
 
     @pytest.mark.parametrize("code,needle", [(401, "API key"), (402, "credits"), (429, "busy"), (500, "error")])
     def test_http_errors_become_friendly_messages(self, monkeypatch, code, needle):
@@ -86,6 +86,18 @@ class TestComplete:
         monkeypatch.setattr(ai, "_post", lambda body: reply("", finish="length"))
         with pytest.raises(ai.AIError, match="empty"):
             ai.complete("p")
+
+    def test_empty_answer_after_thinking_retries_without_reasoning(self, monkeypatch):
+        bodies = []
+
+        def post(body):
+            bodies.append(dict(body))
+            return reply("", finish="length") if len(bodies) == 1 else reply("Answer without reasoning.")
+
+        monkeypatch.setattr(ai, "_post", post)
+        assert ai.complete("p", max_tokens=2000, light_reasoning=True) == "Answer without reasoning."
+        assert bodies[0]["reasoning"] == {"max_tokens": 700, "exclude": True}
+        assert bodies[1]["reasoning"] == {"effort": "none"}
 
     def test_content_parts(self, monkeypatch):
         monkeypatch.setattr(

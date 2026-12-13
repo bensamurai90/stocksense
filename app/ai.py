@@ -119,7 +119,9 @@ def _error_message(err: urllib.error.HTTPError) -> str:
 
 REASONING_OFF = {"effort": "none"}
 # For open questions a little thinking helps; the reasoning text itself isn't returned.
-REASONING_LIGHT = {"effort": "low", "exclude": True}
+# An explicit token budget, not an effort level: in production "low" effort still let
+# the model spend the whole max_tokens on thinking and return an empty answer.
+REASONING_LIGHT = {"max_tokens": 700, "exclude": True}
 
 
 def _complete_uncached(prompt: str, max_tokens: int, reasoning: dict[str, Any]) -> str:
@@ -141,10 +143,11 @@ def _complete_uncached(prompt: str, max_tokens: int, reasoning: dict[str, Any]) 
             data = _post(body)
         except urllib.error.HTTPError as err:
             msg = _error_message(err)
-            # If the model refuses to switch reasoning off, retry once with it minimised and hidden.
-            if attempt == 1 and err.code == 400 and "reason" in msg.lower() and body["reasoning"] != REASONING_LIGHT:
-                log.info("Model rejected reasoning=none (%s); retrying with low effort", msg)
-                body["reasoning"] = dict(REASONING_LIGHT)
+            # If the model rejects the reasoning setting, retry once with the other one.
+            if attempt == 1 and err.code == 400 and "reason" in msg.lower():
+                fallback = REASONING_LIGHT if body["reasoning"] == REASONING_OFF else REASONING_OFF
+                log.info("Model rejected reasoning=%s (%s); retrying with %s", body["reasoning"], msg, fallback)
+                body["reasoning"] = dict(fallback)
                 continue
             log.warning("OpenRouter HTTP %s: %s", err.code, msg)
             if err.code in (401, 403):
@@ -161,7 +164,11 @@ def _complete_uncached(prompt: str, max_tokens: int, reasoning: dict[str, Any]) 
         text, finish = _extract_text(data)
         if text:
             return text
-        log.warning("OpenRouter returned empty content (finish_reason=%s)", finish)
+        log.warning("OpenRouter returned empty content (finish_reason=%s, reasoning=%s)", finish, body["reasoning"])
+        # Thinking used up the budget: answer again without reasoning rather than fail.
+        if attempt == 1 and finish == "length" and body["reasoning"] != REASONING_OFF:
+            body["reasoning"] = dict(REASONING_OFF)
+            continue
         raise AIError("The AI returned an empty answer. Try again.")
     raise AIError("The AI service returned an error. Try again in a minute.")
 
