@@ -11,10 +11,10 @@
    - Anek Devanagari (variable width): interface and numbers. Prices are set
      wide (font-stretch) with tabular figures so columns line up.
    - Tiro Devanagari Hindi: explanations and sentences meant to be read.
-   Both cover Latin and Devanagari, so Hindi answers render in the same type.
    ========================================================================= */
 
 /* ---- Fonts (self-hosted, SIL OFL 1.1, see fonts/OFL-*.txt) ------------- */
+/* Latin subsets only. The latin-ext files include the rupee sign (U+20B9). */
 @font-face {
     font-family: 'Anek';
     src: url('fonts/anek-devanagari-latin-wdth-normal.woff2') format('woff2-variations');
@@ -31,16 +31,6 @@
     font-display: swap;
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
-/* The rupee sign (U+20B9) is left out on purpose: the 5 KB latin-ext file has it,
-   so ₹ alone never pulls in the 700 KB Devanagari file. */
-@font-face {
-    font-family: 'Anek';
-    src: url('fonts/anek-devanagari-devanagari-wdth-normal.woff2') format('woff2-variations');
-    font-weight: 100 800;
-    font-stretch: 75% 125%;
-    font-display: swap;
-    unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF;
-}
 @font-face {
     font-family: 'Tiro';
     src: url('fonts/tiro-devanagari-hindi-latin-400-normal.woff2') format('woff2');
@@ -54,13 +44,6 @@
     font-weight: 400;
     font-display: swap;
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-    font-family: 'Tiro';
-    src: url('fonts/tiro-devanagari-hindi-devanagari-400-normal.woff2') format('woff2');
-    font-weight: 400;
-    font-display: swap;
-    unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF;
 }
 
 /* ---- Tokens ------------------------------------------------------------- */
@@ -142,7 +125,6 @@ a { color: var(--violet); text-underline-offset: 0.18em; }
     letter-spacing: -0.01em;
     white-space: nowrap;
 }
-.wordmark span { font-weight: 400; color: var(--slate); }
 
 .tabs { display: flex; gap: 4px; height: 100%; }
 .tab {
@@ -184,6 +166,7 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 }
 .reading p + p, .reading p + ul, .reading ul + p, .reading p + ol { margin-top: 0.75em; }
 .reading ul, .reading ol { padding-left: 1.2em; }
+.reading ul { list-style: disc; }
 .reading li + li { margin-top: 0.25em; }
 .reading strong { font-family: var(--sans); font-weight: 600; font-size: 0.95em; }
 .reading .error { font-family: var(--sans); font-size: var(--t-base); color: var(--loss); }
@@ -251,7 +234,6 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 }
 .segmented button:hover { color: var(--violet); }
 .segmented button[aria-pressed='true'] { background: var(--violet); color: #fff; font-weight: 600; }
-.lang-switch { margin-left: auto; }
 
 .suggestions {
     position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0;
@@ -304,10 +286,57 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 .stat dd { font-size: var(--t-md); font-weight: 600; margin-top: 2px; }
 .stat dd small { display: block; font-size: var(--t-sm); font-weight: 400; color: var(--slate); font-stretch: 100%; }
 
-.ask { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-.ask .input { flex: 1 1 260px; }
-.ask-answer { margin-top: 18px; }
-.check-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.quote-name { color: var(--slate); font-weight: 400; font-stretch: 100%; font-size: var(--t-base); margin-left: 6px; }
+
+/* Sources cited by an AI answer */
+.sources { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
+.sources li { display: grid; grid-template-columns: 1.6rem 1fr; gap: 8px; font-size: 0.9375rem; line-height: 1.4; }
+.sources .n { font-weight: 600; color: var(--violet); font-variant-numeric: tabular-nums; }
+.sources a { color: var(--ink); text-decoration: none; }
+.sources a:hover { color: var(--violet); text-decoration: underline; }
+.sources small { display: block; color: var(--slate); font-size: var(--t-sm); }
+.reading a.cite {
+    font-family: var(--sans); font-size: 0.72em; font-weight: 600; vertical-align: super; line-height: 0;
+    text-decoration: none; color: var(--violet); padding: 0 1px;
+}
+
+/* Ask: a short conversation about one stock */
+.ask { display: grid; gap: 18px; }
+.ask-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.ask-head .sheet-sub { max-width: 62ch; margin-top: 4px; line-height: 1.45; }
+.btn-small { height: 36px; padding: 0 14px; font-size: 0.9375rem; }
+.thread { list-style: none; padding: 0; margin: 0; display: grid; gap: 22px; }
+.thread:empty { display: none; }
+.turn { display: grid; gap: 12px; }
+.turn-q {
+    justify-self: end; max-width: min(80%, 60ch);
+    background: var(--violet-soft); color: var(--ink);
+    padding: 10px 16px; border-radius: 18px 18px 4px 18px; font-weight: 500; line-height: 1.4;
+}
+.turn-a { border-left: 2px solid var(--rule); padding-left: 18px; }
+.turn-a .reading { max-width: 68ch; }
+.turn-a .reading ul { margin-top: 0.5em; list-style: disc; }
+/* The answer opens with a one-sentence direct answer in bold: set it as a lead line, not heavy bold */
+.turn-a .reading > p:first-child:has(> strong:only-child) { font-size: 1.22rem; line-height: 1.45; }
+.turn-a .reading > p:first-child > strong:only-child { font-family: var(--serif); font-weight: 400; font-size: 1em; color: var(--ink); }
+.turn-meta { color: var(--slate); font-size: var(--t-sm); margin-top: 12px; }
+.turn-status { color: var(--slate); font-size: 0.9375rem; display: flex; align-items: center; gap: 10px; }
+.turn-status::before {
+    content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--violet);
+    animation: breathe 1.2s ease-in-out infinite;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips:empty { display: none; }
+.chip {
+    border: 1px solid var(--rule); background: var(--paper); color: var(--ink); cursor: pointer;
+    padding: 7px 14px; border-radius: 999px; font-size: 0.9375rem; line-height: 1.2;
+}
+.chip:hover { border-color: var(--violet); color: var(--violet); }
+.ask-form { display: flex; gap: 10px; }
+.ask-form .input { flex: 1; min-width: 0; height: 48px; }
+.ask-form .btn { height: 48px; padding: 0 22px; }
+.ask-form .btn[disabled] { opacity: 0.6; cursor: progress; }
+.ask-foot { color: var(--slate); font-size: var(--t-sm); margin-top: -8px; }
 
 .empty { color: var(--slate); padding: 8px 0; }
 .error-line { color: var(--loss); font-weight: 500; }
@@ -357,12 +386,14 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     .spark { width: 64px; }
     .market-change { grid-column: 3; grid-row: 2; font-size: var(--t-sm); margin-top: -8px; }
     .market-note { grid-row: 3; }
-    .lang-switch { margin-left: 0; }
     .quote-changes { text-align: left; }
     .chart { height: 260px; }
+    .ask-head { flex-direction: column; }
+    .turn-q { max-width: 92%; }
+    .turn-a { padding-left: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .skel { animation: none; }
+    .skel, .turn-status::before { animation: none; }
     * { scroll-behavior: auto !important; }
 }

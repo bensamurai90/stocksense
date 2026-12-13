@@ -25,9 +25,17 @@ from .cache import ttl_cache
 
 log = logging.getLogger(__name__)
 
-_FEED_PARAMS = {"q": f"{config.NEWS_QUERY} {config.NEWS_WINDOW}", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
-FEED_URL = "https://news.google.com/rss/search?" + urllib.parse.urlencode(_FEED_PARAMS)
-BROWSE_URL = "https://news.google.com/search?" + urllib.parse.urlencode(_FEED_PARAMS)
+
+def feed_url(query: str, window: str, browse: bool = False) -> str:
+    params = {"q": f"{query} {window}", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"}
+    base = "https://news.google.com/search?" if browse else "https://news.google.com/rss/search?"
+    return base + urllib.parse.urlencode(params)
+
+
+FEED_URL = feed_url(config.NEWS_QUERY, config.NEWS_WINDOW)
+BROWSE_URL = feed_url(config.NEWS_QUERY, config.NEWS_WINDOW, browse=True)
+COMPANY_NEWS_WINDOW = "when:7d"
+COMPANY_NEWS_MAX_AGE_HOURS = 24 * 8
 
 
 def _is_web_link(url: str) -> bool:
@@ -135,15 +143,28 @@ def parse_entries(
     return kept
 
 
-@ttl_cache(config.CACHE_TTL_NEWS)
-def fetch_headlines(limit: int = config.NEWS_MAX_ITEMS) -> list[dict[str, Any]]:
+def _download_feed(url: str) -> Any:
     # Download ourselves so we control the timeout; feedparser's own fetch has none.
-    req = urllib.request.Request(FEED_URL, headers={"User-Agent": "Mozilla/5.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=config.UPSTREAM_TIMEOUT_SECONDS) as resp:
         raw = resp.read()
     feed = feedparser.parse(raw)
     if feed.bozo and not feed.entries:
         raise RuntimeError(f"Could not parse news feed: {feed.bozo_exception}")
+    return feed
+
+
+@ttl_cache(config.CACHE_TTL_NEWS)
+def fetch_headlines(limit: int = config.NEWS_MAX_ITEMS) -> list[dict[str, Any]]:
+    """Market-wide headlines from the past couple of days."""
+    feed = _download_feed(FEED_URL)
     items = parse_entries(feed, limit)
     log.info("News feed: %d entries, %d within %dh", len(feed.entries), len(items), config.NEWS_MAX_AGE_HOURS)
     return items
+
+
+@ttl_cache(config.CACHE_TTL_NEWS)
+def fetch_company_headlines(query: str, limit: int = 5) -> list[dict[str, Any]]:
+    """One company's headlines from the past week, newest first, duplicates removed."""
+    feed = _download_feed(feed_url(query, COMPANY_NEWS_WINDOW))
+    return parse_entries(feed, limit, max_age_hours=COMPANY_NEWS_MAX_AGE_HOURS)

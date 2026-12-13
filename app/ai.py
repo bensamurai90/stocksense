@@ -117,7 +117,12 @@ def _error_message(err: urllib.error.HTTPError) -> str:
         return f"HTTP {err.code}"
 
 
-def _complete_uncached(prompt: str, max_tokens: int) -> str:
+REASONING_OFF = {"effort": "none"}
+# For open questions a little thinking helps; the reasoning text itself isn't returned.
+REASONING_LIGHT = {"effort": "low", "exclude": True}
+
+
+def _complete_uncached(prompt: str, max_tokens: int, reasoning: dict[str, Any]) -> str:
     if not configured():
         raise AIUnavailableError("AI explanations aren't set up on this server yet.")
     if not upstream_calls.allow("global"):
@@ -128,8 +133,8 @@ def _complete_uncached(prompt: str, max_tokens: int) -> str:
         "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}],
         "max_tokens": max_tokens,
         "temperature": 0.3,
-        # Short explanations don't need reasoning; it would also eat into max_tokens.
-        "reasoning": {"effort": "none"},
+        # Reasoning tokens count against max_tokens, so callers that enable it pass a bigger budget.
+        "reasoning": dict(reasoning),
     }
     for attempt in (1, 2):
         try:
@@ -137,9 +142,9 @@ def _complete_uncached(prompt: str, max_tokens: int) -> str:
         except urllib.error.HTTPError as err:
             msg = _error_message(err)
             # If the model refuses to switch reasoning off, retry once with it minimised and hidden.
-            if attempt == 1 and err.code == 400 and "reason" in msg.lower():
+            if attempt == 1 and err.code == 400 and "reason" in msg.lower() and body["reasoning"] != REASONING_LIGHT:
                 log.info("Model rejected reasoning=none (%s); retrying with low effort", msg)
-                body["reasoning"] = {"effort": "low", "exclude": True}
+                body["reasoning"] = dict(REASONING_LIGHT)
                 continue
             log.warning("OpenRouter HTTP %s: %s", err.code, msg)
             if err.code in (401, 403):
@@ -162,6 +167,13 @@ def _complete_uncached(prompt: str, max_tokens: int) -> str:
 
 
 @ttl_cache(config.CACHE_TTL_AI, maxsize=512)
-def complete(prompt: str, max_tokens: int = config.AI_MAX_TOKENS) -> str:
+def _complete_cached(prompt: str, max_tokens: int, light_reasoning: bool) -> str:
+    return _complete_uncached(prompt, max_tokens, REASONING_LIGHT if light_reasoning else REASONING_OFF)
+
+
+def complete(prompt: str, max_tokens: int = config.AI_MAX_TOKENS, light_reasoning: bool = False) -> str:
     """Answer for a prompt. Identical prompts within CACHE_TTL_AI reuse the answer (errors are not cached)."""
-    return _complete_uncached(prompt, max_tokens)
+    return _complete_cached(prompt, max_tokens, light_reasoning)
+
+
+complete.cache_clear = _complete_cached.cache_clear  # type: ignore[attr-defined]

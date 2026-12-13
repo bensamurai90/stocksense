@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="StockSense India: today's markets and any stock's chart, explained in plain English or Hindi.">
+    <meta name="description" content="StockSense: today's markets and any stock's chart, explained in plain English.">
     <meta name="theme-color" content="#ECE9F3">
-    <title>StockSense India</title>
+    <title>StockSense</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234F3FB8'/><path d='M7 21l6-6 4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
     <link rel="preload" href="fonts/anek-devanagari-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/tiro-devanagari-hindi-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,7 +24,7 @@
 <body>
     <header class="topbar">
         <div class="topbar-inner">
-            <div class="wordmark">StockSense <span>India</span></div>
+            <div class="wordmark">StockSense</div>
 
             <nav class="tabs" aria-label="Sections">
                 <button type="button" class="tab" data-view="today">
@@ -92,10 +92,6 @@
                     <div id="suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
                 </div>
                 <button type="submit" class="btn">Look up</button>
-                <div class="segmented lang-switch" role="group" aria-label="Language for explanations">
-                    <button type="button" data-lang="english" aria-pressed="true">English</button>
-                    <button type="button" data-lang="hindi" aria-pressed="false" lang="hi">हिंदी</button>
-                </div>
             </form>
 
             <p id="stock-error" class="error-line" role="alert" hidden></p>
@@ -103,7 +99,7 @@
             <div id="stock-body" class="view" hidden>
                 <div class="quote-head">
                     <div>
-                        <div class="quote-ticker" id="stock-ticker"></div>
+                        <div class="quote-ticker"><span id="stock-ticker"></span> <span class="quote-name" id="stock-name"></span></div>
                         <div class="price-xl" id="stock-price"></div>
                         <div class="quote-asof" id="stock-asof"></div>
                     </div>
@@ -138,6 +134,7 @@
                     <div class="sheet">
                         <h2 class="sheet-title">In plain words</h2>
                         <div class="reading" id="stock-ai" aria-live="polite" style="margin-top: 12px"></div>
+                        <ol class="sources" id="stock-ai-sources" hidden></ol>
                         <div class="ai-meta">
                             <span data-ai-model-for="stock"></span>
                             <a id="stock-source" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance</a>
@@ -145,27 +142,27 @@
                     </div>
                 </div>
 
-                <div class="sheet">
-                    <h2 class="sheet-title" id="ask-title">Ask about this stock</h2>
-                    <p class="sheet-sub">The AI sees only the prices on this page, not news or company results. Questions can be up to 500 characters.</p>
-                    <form id="question-form" class="ask">
-                        <label for="question-input" class="sr-only">Your question</label>
-                        <input type="text" id="question-input" class="input" maxlength="500"
-                            placeholder="e.g. How bumpy has the price been this year?">
-                        <button type="submit" class="btn">Ask</button>
-                    </form>
-                    <div id="ask-answer" class="ask-answer" hidden>
-                        <div class="reading" id="ask-text" aria-live="polite"></div>
-                        <div class="ai-meta">
-                            <span data-ai-model-for="question"></span>
-                            <span class="check-links">Check for yourself:
-                                <a id="link-yahoo" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance</a>
-                                <a id="link-tv" href="#" target="_blank" rel="noopener noreferrer">TradingView</a>
-                                <a id="link-screener" href="#" target="_blank" rel="noopener noreferrer">Screener.in</a>
-                            </span>
+                <section class="sheet ask" aria-labelledby="ask-title">
+                    <div class="ask-head">
+                        <div>
+                            <h2 class="sheet-title" id="ask-title">Ask about this stock</h2>
+                            <p class="sheet-sub">Answers draw on the price history, trend and risk figures, a comparison with the index, the past week's company news and, when Yahoo provides them, fundamentals.</p>
                         </div>
+                        <button type="button" class="btn btn-quiet btn-small" id="ask-reset" hidden>New conversation</button>
                     </div>
-                </div>
+
+                    <ol class="thread" id="thread" aria-live="polite"></ol>
+
+                    <div class="chips" id="ask-chips" role="group" aria-label="Suggested questions"></div>
+
+                    <form id="question-form" class="ask-form">
+                        <label for="question-input" class="sr-only">Your question</label>
+                        <input type="text" id="question-input" class="input" maxlength="500" autocomplete="off"
+                            placeholder="Ask anything about this stock">
+                        <button type="submit" class="btn" id="ask-submit">Ask</button>
+                    </form>
+                    <p class="ask-foot" id="ask-foot">The AI can be wrong, and none of this is investment advice. Check the sources it cites.</p>
+                </section>
             </div>
 
             <div id="stock-loading" class="view" hidden aria-hidden="true">

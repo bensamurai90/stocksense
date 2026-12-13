@@ -187,24 +187,47 @@ class TestEndpoints:
         assert body["crisis"] == "Oil shock"
         assert "CRISIS" not in body["text"]
 
-    def test_stock_in_hindi(self, client, fake_market, monkeypatch):
+    def test_stock_summary_uses_context_and_returns_cited_sources(self, client, fake_market, monkeypatch):
         fake_market.histories[("TCS.NS", "1mo")] = make_history([100, 110])
+        fake_market.histories[("TCS.NS", "1y")] = make_history([90 + i * 0.1 for i in range(250)])
+        fake_market.histories[("^NSEI", "1y")] = make_history([200 + i * 0.05 for i in range(250)])
+        fake_market.currencies["TCS.NS"] = "INR"
+        fake_market.names["TCS.NS"] = {"name": "Tata Consultancy Services Limited", "exchange": "NSE"}
+        fake_market.company_news.extend(
+            [
+                {"title": "TCS wins large deal", "source": "Mint", "link": "https://m/1", "published": None},
+                {"title": "TCS hiring update", "source": "ET", "link": "https://e/2", "published": None},
+            ]
+        )
         seen = []
-        monkeypatch.setattr(ai, "_post", lambda b: seen.append(b["messages"][1]["content"]) or reply("ठीक है"))
-        body = client.get("/api/ai/stock/TCS.NS?lang=hindi").json()
-        assert body["text"] == "ठीक है"
-        assert "Hindi" in seen[0] and "TCS.NS" in seen[0]
+        monkeypatch.setattr(ai, "_post", lambda b: seen.append(b) or reply("Up after a big deal [1]."))
+        body = client.get("/api/ai/stock/TCS.NS").json()
+        prompt = seen[0]["messages"][1]["content"]
+        assert "Tata Consultancy Services Limited (TCS.NS, NSE)" in prompt
+        assert "Against the Nifty 50" in prompt and "RSI(14)" in prompt
+        assert "[1] TCS wins large deal" in prompt
+        assert seen[0]["reasoning"] == {"effort": "none"}
+        assert [s["n"] for s in body["sources"]] == [1]
 
-    def test_bad_language_rejected(self, client):
-        assert client.get("/api/ai/stock/TCS.NS?lang=french").status_code == 422
+    def test_old_lang_parameter_is_ignored(self, client, fake_market, monkeypatch):
+        fake_market.histories[("TCS.NS", "1mo")] = make_history([100, 110])
+        monkeypatch.setattr(ai, "_post", lambda b: reply("ok"))
+        assert client.get("/api/ai/stock/TCS.NS?lang=hindi").status_code == 200
 
     def test_ask(self, client, fake_market, monkeypatch):
         fake_market.histories[("TCS.NS", "1mo")] = make_history([100, 110])
         seen = []
         monkeypatch.setattr(ai, "_post", lambda b: seen.append(b["messages"][1]["content"]) or reply("Answer."))
-        res = client.post("/api/ai/ask/TCS.NS", json={"question": "Is it volatile?", "lang": "english"})
-        assert res.json()["text"] == "Answer."
+        res = client.post(
+            "/api/ai/ask/TCS.NS",
+            json={"question": "Is it volatile?", "history": [{"question": "Is it up?", "answer": "Yes, a little."}]},
+        )
+        body = res.json()
+        assert body["text"] == "Answer."
         assert "<<<\nIs it volatile?\n>>>" in seen[0]
+        assert "Investor asked: Is it up?\nYou answered: Yes, a little." in seen[0]
+        assert "Fundamentals: not available" in seen[0]
+        assert body["used"] == {"news": 0, "fundamentals": False, "benchmark": None}
 
     def test_ask_rejects_long_question(self, client):
         res = client.post("/api/ai/ask/TCS.NS", json={"question": "x" * 501})

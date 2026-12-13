@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import market, news
+from app import insights, market, news
 from app.main import app
 
 
@@ -36,9 +36,26 @@ def fake_market(monkeypatch):
             raise value
         return value
 
+    names: dict[str, dict] = {}
+    fundamentals: dict[str, dict] = {}
+    company_news: list[dict] = []
     monkeypatch.setattr(market, "fetch_history", fetch_history)
     monkeypatch.setattr(market, "fetch_currency", lambda t: currencies.get(t))
-    return type("FakeMarket", (), {"histories": histories, "currencies": currencies, "calls": calls})
+    monkeypatch.setattr(insights, "fetch_name", lambda t: names.get(t, {}))
+    monkeypatch.setattr(insights, "fetch_fundamentals", lambda t: fundamentals.get(t, {}))
+    monkeypatch.setattr(news, "fetch_company_headlines", lambda q, limit=5: list(company_news))
+    return type(
+        "FakeMarket",
+        (),
+        {
+            "histories": histories,
+            "currencies": currencies,
+            "calls": calls,
+            "names": names,
+            "fundamentals": fundamentals,
+            "company_news": company_news,
+        },
+    )
 
 
 @pytest.fixture

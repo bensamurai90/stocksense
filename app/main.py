@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -11,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, config, market, news, prompts
+from . import ai, config, insights, market, news, prompts
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("stocksense")
@@ -30,7 +31,6 @@ UPSTREAM_ERROR = "Market data provider is unavailable right now. Please try agai
 
 Period = Annotated[str, Query(pattern="^(" + "|".join(config.ALLOWED_PERIODS) + ")$")]
 Ticker = Annotated[str, Path(pattern=config.TICKER_PATTERN)]
-Language = Annotated[str, Query(pattern="^(" + "|".join(prompts.LANGUAGES) + ")$")]
 
 
 @app.get("/api/health")
@@ -70,6 +70,10 @@ async def get_stock(ticker: Ticker, period: Period = "1mo") -> dict[str, Any]:
     """
     data = await _stock_snapshot(ticker, period)
     snap_ticker = data["ticker"]
+    try:
+        data["name"] = (await asyncio.to_thread(insights.fetch_name, snap_ticker)).get("name")
+    except Exception:
+        data["name"] = None
     data["source"] = {
         "name": f"Yahoo Finance ({snap_ticker})",
         "url": f"https://finance.yahoo.com/quote/{snap_ticker}",
@@ -128,10 +132,10 @@ def _client_ip(request: Request) -> str:
     return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
 
 
-async def _explain(request: Request, prompt: str) -> dict[str, Any]:
+async def _explain(request: Request, prompt: str, **kwargs: Any) -> dict[str, Any]:
     try:
         ai.check_visitor(_client_ip(request))
-        text = await asyncio.to_thread(ai.complete, prompt)
+        text = await asyncio.to_thread(ai.complete, prompt, **kwargs)
     except ai.AIUnavailableError as err:
         raise HTTPException(status_code=503, detail=str(err)) from None
     except ai.RateLimitedError as err:
@@ -161,22 +165,51 @@ async def explain_news(request: Request) -> dict[str, Any]:
     return {**result, "text": body, "crisis": crisis}
 
 
+def _cited_sources(text: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The news items the answer actually cites as [n], in citation order."""
+    cited = []
+    for n in dict.fromkeys(int(m) for m in re.findall(r"\[(\d{1,2})\]", text)):
+        if 1 <= n <= len(items):
+            cited.append({"n": n, **items[n - 1]})
+    return cited
+
+
 @app.get("/api/ai/stock/{ticker}")
-async def explain_stock(request: Request, ticker: Ticker, period: Period = "1mo", lang: Language = "english"):
+async def explain_stock(request: Request, ticker: Ticker, period: Period = "1mo") -> dict[str, Any]:
     data = await _stock_snapshot(ticker, period)
-    return await _explain(request, prompts.stock_summary(data, lang))
+    ctx = await insights.build_context(data)
+    result = await _explain(request, prompts.stock_summary(data, ctx))
+    return {**result, "sources": _cited_sources(result["text"], ctx["news"])}
+
+
+class Turn(BaseModel):
+    question: str = Field(max_length=config.QUESTION_MAX_CHARS)
+    answer: str = Field(max_length=4000)
 
 
 class Question(BaseModel):
     question: str = Field(min_length=2, max_length=config.QUESTION_MAX_CHARS)
     period: str = Field(default="1mo", pattern="^(" + "|".join(config.ALLOWED_PERIODS) + ")$")
-    lang: str = Field(default="english", pattern="^(" + "|".join(prompts.LANGUAGES) + ")$")
+    history: list[Turn] = Field(default_factory=list, max_length=6)
 
 
 @app.post("/api/ai/ask/{ticker}")
 async def ask_about_stock(request: Request, ticker: Ticker, body: Question) -> dict[str, Any]:
+    """Answer a question about one stock using prices, trend stats, fundamentals (if available) and news."""
     data = await _stock_snapshot(ticker, body.period)
-    return await _explain(request, prompts.stock_question(data, body.question.strip(), body.lang))
+    ctx = await insights.build_context(data)
+    history = [{"question": t.question.strip(), "answer": t.answer.strip()[:1500]} for t in body.history[-3:]]
+    prompt = prompts.stock_question(data, ctx, body.question.strip(), history)
+    result = await _explain(request, prompt, max_tokens=config.AI_ASK_MAX_TOKENS, light_reasoning=True)
+    return {
+        **result,
+        "sources": _cited_sources(result["text"], ctx["news"]),
+        "used": {
+            "news": len(ctx["news"]),
+            "fundamentals": bool(ctx["fundamentals"]),
+            "benchmark": (ctx["benchmark"] or {}).get("name"),
+        },
+    }
 
 
 # Static frontend last, so /api routes take precedence. Resolved from this file,

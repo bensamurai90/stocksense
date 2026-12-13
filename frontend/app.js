@@ -14,7 +14,9 @@ const LEGACY_HASHES = { overview: 'today', commodities: 'today', crisis: 'news' 
 
 const state = {
     period: '1mo',
-    language: 'english',
+    chat: [], // { question, answer, sources, used, model, error } for the current stock
+    chatTicker: null,
+    asking: false,
     stock: null, // last successful /api/stock response
     stockRequest: 0, // increments on every stock load, so stale responses are ignored
     abort: null,
@@ -99,7 +101,15 @@ function formatDateTime(iso) {
 function renderMarkdown(el, text) {
     if (window.marked && window.DOMPurify) {
         el.innerHTML = DOMPurify.sanitize(marked.parse(text));
-        el.querySelectorAll('a').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+        el.querySelectorAll('a').forEach((a) => {
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            if (a.title === 'cite') { // [n] citations from linkCitations()
+                a.classList.add('cite');
+                a.removeAttribute('title');
+                a.setAttribute('aria-label', `Source ${a.textContent}`);
+            }
+        });
     } else {
         el.textContent = text; // libraries failed to load: plain text is still safe
     }
@@ -456,16 +466,18 @@ async function generateStockSummary() {
     const data = state.stock;
     if (!data) return;
     const el = $('stock-ai');
+    const sourcesEl = $('stock-ai-sources');
     const requestId = state.stockRequest;
     showSkeleton(el);
+    sourcesEl.hidden = true;
     tagModel('stock', null);
     try {
-        const { text, model } = await explain(
-            `/api/ai/stock/${encodeURIComponent(data.ticker)}?period=${data.period}&lang=${state.language}`,
+        const { text, model, sources } = await explain(
+            `/api/ai/stock/${encodeURIComponent(data.ticker)}?period=${data.period}`,
         );
         if (requestId !== state.stockRequest) return; // a newer stock was loaded meanwhile
-        renderMarkdown(el, text);
-        el.lang = state.language === 'hindi' ? 'hi' : 'en';
+        renderMarkdown(el, linkCitations(text, sources));
+        renderSources(sourcesEl, sources);
         tagModel('stock', model);
     } catch (err) {
         if (requestId !== state.stockRequest) return;
@@ -485,7 +497,6 @@ async function loadStock() {
     $('stock-error').hidden = true;
     $('stock-body').hidden = true;
     $('stock-loading').hidden = false;
-    $('ask-answer').hidden = true;
 
     try {
         const data = await getJSON(`/api/stock/${encodeURIComponent(ticker)}?period=${state.period}`, { signal: state.abort.signal });
@@ -506,7 +517,8 @@ async function loadStock() {
         dayEl.textContent = `${signedPct(data.day_change_pct)} on the last trading day`;
         dayEl.className = `day num ${directionClass(data.day_change_pct)}`;
 
-        $('ask-title').textContent = `Ask about ${data.ticker}`;
+        $('stock-name').textContent = data.name || '';
+        if (state.chatTicker !== data.ticker) resetChat(data);
         setLink('stock-source', data.source);
         $('stock-source').textContent = `Prices from ${data.source.name}`;
 
@@ -523,47 +535,132 @@ async function loadStock() {
     }
 }
 
-function setStockLinks(ticker) {
-    $('link-yahoo').href = `https://finance.yahoo.com/quote/${encodeURIComponent(ticker)}`;
+/* ------------------------------------------------------------------ ask */
 
+const SUGGESTIONS = [
+    'How risky is this stock?',
+    'Why has the price moved recently?',
+    'How has it done against the index?',
+    'Is it expensive right now?',
+    'What should I keep an eye on?',
+];
+
+/** Turn [n] citations into small links to the cited article. */
+function linkCitations(text, sources = []) {
+    const byN = Object.fromEntries((sources || []).map((s) => [s.n, s.link]));
+    return text.replace(/\[(\d{1,2})\]/g, (match, n) => (byN[n] ? `[${n}](${byN[n]} "cite")` : match));
+}
+
+function renderSources(el, sources) {
+    if (!sources || !sources.length) { el.hidden = true; el.replaceChildren(); return; }
+    el.innerHTML = sources.map((s) => `
+        <li><span class="n">${s.n}</span><div>
+            <a href="${escapeHTML(s.link)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.title)}</a>
+            <small>${escapeHTML(s.source)}${s.published ? `, ${escapeHTML(formatAge(s.published))}` : ''}</small>
+        </div></li>`).join('');
+    el.hidden = false;
+}
+
+function usedSummary(used) {
+    if (!used) return '';
+    const parts = ['prices and trend'];
+    if (used.benchmark) parts.push(`the ${used.benchmark}`);
+    if (used.fundamentals) parts.push('fundamentals');
+    parts.push(used.news ? `${used.news} recent news ${used.news === 1 ? 'item' : 'items'}` : 'no recent news');
+    return `Based on ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+}
+
+function checkLinks(ticker) {
+    const q = encodeURIComponent(ticker);
     let tv = ticker;
     if (tv.endsWith('.NS')) tv = `NSE-${tv.slice(0, -3)}`;
     else if (tv.endsWith('.BO')) tv = `BSE-${tv.slice(0, -3)}`;
-    $('link-tv').href = `https://www.tradingview.com/symbols/${encodeURIComponent(tv)}/`;
-
-    const screener = $('link-screener');
-    const indian = /\.(NS|BO)$/.test(ticker);
-    screener.hidden = !indian;
-    if (indian) screener.href = `https://www.screener.in/company/${encodeURIComponent(ticker.replace(/\.(NS|BO)$/, ''))}/`;
+    const links = [
+        ['Yahoo Finance', `https://finance.yahoo.com/quote/${q}`],
+        ['TradingView', `https://www.tradingview.com/symbols/${encodeURIComponent(tv)}/`],
+    ];
+    if (/\.(NS|BO)$/.test(ticker)) {
+        links.push(['Screener.in', `https://www.screener.in/company/${encodeURIComponent(ticker.replace(/\.(NS|BO)$/, ''))}/`]);
+    }
+    return links.map(([name, url]) => `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${name}</a>`);
 }
 
-async function askStockQuestion() {
-    const question = $('question-input').value.trim();
-    const data = state.stock;
-    if (!question || !data) return;
+function resetChat(data) {
+    state.chat = [];
+    state.chatTicker = data ? data.ticker : null;
+    $('ask-title').textContent = data ? `Ask about ${data.name || data.ticker}` : 'Ask about this stock';
+    if (data) {
+        const links = checkLinks(data.ticker);
+        $('ask-foot').innerHTML = `The AI can be wrong, and none of this is investment advice. Check for yourself on ${links.slice(0, -1).join(', ')} or ${links.at(-1)}.`;
+    }
+    renderChat();
+}
 
-    const answer = $('ask-answer');
-    const textEl = $('ask-text');
-    answer.hidden = false;
-    showSkeleton(textEl, [90, 75, 60]);
-    tagModel('question', null);
+function renderChat() {
+    const thread = $('thread');
+    thread.innerHTML = state.chat.map((turn, i) => {
+        let answer;
+        if (turn.pending) {
+            answer = '<p class="turn-status">Reading the prices, trend and recent news…</p>';
+        } else if (turn.error) {
+            answer = `<p class="error-line">${escapeHTML(turn.error)}</p>`;
+        } else {
+            answer = `<div class="reading" data-turn="${i}"></div>
+                <ol class="sources" data-sources="${i}" hidden></ol>
+                <p class="turn-meta">${escapeHTML(usedSummary(turn.used))} Written by ${escapeHTML(turn.model)}; it can be wrong.</p>`;
+        }
+        return `<li class="turn"><p class="turn-q">${escapeHTML(turn.question)}</p><div class="turn-a">${answer}</div></li>`;
+    }).join('');
+    // Markdown goes in after the skeleton HTML so it can be sanitized element by element.
+    state.chat.forEach((turn, i) => {
+        if (turn.pending || turn.error) return;
+        renderMarkdown(thread.querySelector(`[data-turn="${i}"]`), linkCitations(turn.answer, turn.sources));
+        renderSources(thread.querySelector(`[data-sources="${i}"]`), turn.sources);
+    });
+
+    const asked = new Set(state.chat.map((t) => t.question));
+    const chips = SUGGESTIONS.filter((q) => !asked.has(q)).slice(0, state.chat.length ? 3 : 5);
+    $('ask-chips').innerHTML = chips.map((q) => `<button type="button" class="chip">${escapeHTML(q)}</button>`).join('');
+    $('ask-chips').querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => askStockQuestion(chip.textContent)));
+    $('ask-reset').hidden = state.chat.length === 0;
+    $('ask-submit').disabled = state.asking;
+}
+
+async function askStockQuestion(preset) {
+    const input = $('question-input');
+    const question = (preset || input.value).trim();
+    const data = state.stock;
+    if (!question || !data || state.asking) return;
+
+    const history = state.chat
+        .filter((t) => !t.pending && !t.error)
+        .slice(-3)
+        .map((t) => ({ question: t.question, answer: t.answer }));
+    const turn = { question, pending: true };
+    state.chat.push(turn);
+    state.asking = true;
+    input.value = '';
+    renderChat();
     const requestId = state.stockRequest;
 
     try {
-        const { text, model } = await explain(`/api/ai/ask/${encodeURIComponent(data.ticker)}`, {
+        const result = await explain(`/api/ai/ask/${encodeURIComponent(data.ticker)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question, period: data.period, lang: state.language }),
+            body: JSON.stringify({ question, period: data.period, history }),
         });
         if (requestId !== state.stockRequest) return;
-        renderMarkdown(textEl, text);
-        textEl.lang = state.language === 'hindi' ? 'hi' : 'en';
-        tagModel('question', model);
-        setStockLinks(data.ticker);
+        Object.assign(turn, { pending: false, answer: result.text, sources: result.sources, used: result.used, model: result.model });
     } catch (err) {
         if (requestId !== state.stockRequest) return;
         console.error('AI error (question):', err);
-        showError(textEl, aiErrorMessage(err));
+        Object.assign(turn, { pending: false, error: aiErrorMessage(err) });
+    } finally {
+        state.asking = false;
+        if (requestId === state.stockRequest) {
+            renderChat();
+            $('thread').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
     }
 }
 
@@ -660,15 +757,10 @@ function init() {
     }));
     setPressed('[data-period]', 'period', state.period);
 
-    document.querySelectorAll('[data-lang]').forEach((btn) => btn.addEventListener('click', () => {
-        if (state.language === btn.dataset.lang) return;
-        state.language = btn.dataset.lang;
-        setPressed('[data-lang]', 'lang', state.language);
-        generateStockSummary(); // re-explain the current chart in the new language
-    }));
 
     $('ticker-form').addEventListener('submit', (e) => { e.preventDefault(); state.loaded.stock = true; loadStock(); });
     $('question-form').addEventListener('submit', (e) => { e.preventDefault(); askStockQuestion(); });
+    $('ask-reset').addEventListener('click', () => { resetChat(state.stock); $('question-input').focus(); });
 
     setupAutocomplete();
     new ResizeObserver(resizeChart).observe($('chart'));

@@ -1,24 +1,36 @@
-# 📈 StockSense India
+# 📈 StockSense
 
 [![CI](https://github.com/bensamurai90/stocksense/actions/workflows/ci.yml/badge.svg)](https://github.com/bensamurai90/stocksense/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-teal)
 
-A market dashboard for Indian retail investors. It shows indices, currencies, commodities and individual stocks, and uses an AI model (NVIDIA Nemotron 3.5 Super VL through [OpenRouter](https://openrouter.ai/)) to explain the numbers in plain English or Hindi.
+A market dashboard for Indian retail investors. It shows indices, currencies, commodities and individual stocks, and uses an AI model (NVIDIA Nemotron 3.5 Super VL through [OpenRouter](https://openrouter.ai/)) to explain the numbers in plain English.
 
 > ⚠️ **Not investment advice.** This is an educational project. Prices come from Yahoo Finance and may be delayed. AI summaries are generated from the numbers shown and can be wrong.
 
 ## Features
 
 - **Today**: the day's close as a plain sentence ("The Nifty 50 closed at 24,211 points, up 1.85% on the day…"), then Nifty 50, USD/INR, gold (₹ per 10 g), silver (₹ per kg) and Brent crude, each with a 1-month sparkline and its 1-day change, plus an AI explanation.
-- **Stocks**: price chart from 1 week to all-time; hover over it to see any day's price and the change since the start. A 52-week range bar shows where today's price sits, and plain stats cover the period: highest and lowest close, biggest one-day rise and fall, and the typical daily move. Then an AI chart summary in English or Hindi, and Q&A. Bare NSE symbols like `RELIANCE` work; use `.BO` for BSE and plain symbols like `AAPL` for global stocks.
+- **Stocks**: price chart from 1 week to all-time; hover over it to see any day's price and the change since the start. A 52-week range bar shows where today's price sits, and plain stats cover the period: highest and lowest close, biggest one-day rise and fall, and the typical daily move. Then a plain-language AI chart summary, and an Ask AI chat (see below). Bare NSE symbols like `RELIANCE` work; use `.BO` for BSE and plain symbols like `AAPL` for global stocks.
 - **News**: the latest macro and geopolitical headlines from Google News. The AI flags anything that looks like a major crisis and explains why it might matter.
 
 On phones the tabs move to a bottom bar.
 
+### Ask AI
+
+A short conversation about one stock, with suggested questions to start. For each answer the server builds a fact sheet:
+
+- **Price and trend** (from the daily price history): returns over 1 week to 1 year, position in the 52-week range, 50- and 200-day averages, RSI, volatility, the biggest fall from a peak, and the volume trend
+- **Against the index**: the stock's 1-month and 1-year return next to the Nifty 50 (Indian stocks) or S&P 500 (US stocks)
+- **Company news** from Google News for the past week, which the AI cites as [1], [2]. Cited articles are listed under each answer
+- **Fundamentals** (P/E, market cap, margins, sector) when Yahoo provides them. Yahoo often refuses this data to cloud servers, so answers say when it's missing
+- The last three questions and answers, so follow-ups work
+
+Answers open with a one-line direct answer, then the numbers behind it. Q&A uses light model reasoning; the other explanations don't.
+
 ### What the AI does and doesn't know
 
-The AI only sees the prices and headlines the dashboard sends it. It has no live news, company filings or analyst reports. Every prompt tells it to say so when a question needs information it doesn't have, and not to invent sources or causes. The Q&A section links to Yahoo Finance, TradingView and (for Indian stocks) Screener.in so you can check for yourself.
+The AI only sees the fact sheet the server sends it. It has no access to filings, analyst reports or anything beyond that. Every prompt tells it to say so when a question needs information it doesn't have, and not to invent sources or causes. The Q&A section links to Yahoo Finance, TradingView and (for Indian stocks) Screener.in so you can check for yourself.
 
 ### About the gold and silver prices
 
@@ -30,7 +42,7 @@ These are COMEX futures prices (USD per troy ounce) converted at the current USD
 | --- | --- |
 | Backend | Python, FastAPI, `yfinance`, `feedparser` |
 | Frontend | Plain HTML, CSS and JS (no build step), Lightweight Charts 4, marked + DOMPurify |
-| Type | Anek Devanagari and Tiro Devanagari Hindi, self-hosted (SIL Open Font License). Both cover Latin and Devanagari. |
+| Type | Anek and Tiro (Latin subsets), self-hosted under the SIL Open Font License |
 | AI | NVIDIA Nemotron 3.5 Super VL via OpenRouter, called from the server |
 
 ### How the AI is wired
@@ -88,8 +100,8 @@ main.py        Shim so `uvicorn main:app` keeps working
 | `GET /api/search?q=tata` | Ticker suggestions for autocomplete |
 | `GET /api/ai/today` | AI explanation of the market snapshot |
 | `GET /api/ai/news` | AI reading of the headlines, plus `crisis` (a short title or `null`) |
-| `GET /api/ai/stock/{ticker}?period=1mo&lang=english` | AI chart summary; `lang` is `english` or `hindi` |
-| `POST /api/ai/ask/{ticker}` | Body `{"question": "...", "period": "1mo", "lang": "english"}` |
+| `GET /api/ai/stock/{ticker}?period=1mo` | AI chart summary, plus the news `sources` it cites |
+| `POST /api/ai/ask/{ticker}` | Body `{"question": "...", "period": "1mo", "history": [{"question": "...", "answer": "..."}]}` (last 3 turns). Returns `text`, cited `sources` and what context was `used` |
 | `GET /api/ai/status` | Whether AI is configured, and the model name |
 
 Interactive docs are at `/docs` while the server is running.
