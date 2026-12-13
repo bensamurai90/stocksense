@@ -1,16 +1,18 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="StockSense India: market data with plain-language AI explanations for retail investors.">
-    <title>StockSense India Dashboard</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="StockSense India: today's markets and any stock's chart, explained in plain English or Hindi.">
+    <meta name="theme-color" content="#ECE9F3">
+    <title>StockSense India</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234F3FB8'/><path d='M7 21l6-6 4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+    <link rel="preload" href="fonts/anek-devanagari-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/tiro-devanagari-hindi-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css">
 
-    <!-- Tailwind's Play CDN builds CSS in the browser. Fine for a hobby dashboard; use the Tailwind CLI for production. -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Pinned versions with integrity hashes: an upstream release can't silently change or break the page. -->
+    <!-- Pinned versions with integrity hashes, so an upstream release can't silently change or break the page. -->
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
         integrity="sha384-stKllnUqA9AD0gsKCuUtf5XlqAW7PwIgDagoNsTWkjkBmJ/GZ/uHTgEBxdLV2VSK" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked@18.4.1/lib/marked.umd.js"
@@ -18,242 +20,207 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"
         integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
     <script src="https://js.puter.com/v2/"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;900&family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&display=swap"
-        rel="stylesheet">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['"DM Sans"', 'sans-serif'] },
-                    colors: {
-                        background: '#060d1a',
-                        card: 'rgba(10,18,35,0.9)',
-                        green: '#22c55e',
-                        blue: '#38bdf8',
-                        orange: '#fb923c',
-                        purple: '#a78bfa',
-                        red: '#f87171',
-                        yellow: '#fbbf24',
-                        teal: '#2dd4bf'
-                    }
-                }
-            }
-        }
-    </script>
-    <link rel="stylesheet" href="styles.css">
 </head>
 
-<body class="antialiased flex flex-col md:flex-row min-h-screen">
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="wordmark">StockSense <span>India</span></div>
 
-    <!-- Sidebar -->
-    <aside
-        class="w-full md:w-[235px] border-b md:border-b-0 md:border-r border-white/5 bg-[#060d1a] md:bg-white/[0.015] flex-shrink-0 flex flex-col md:fixed md:h-screen z-10">
-        <div class="p-5 border-b border-white/5 flex justify-between items-center md:block">
-            <div>
-                <h1 class="text-[15px] font-black text-green tracking-tight">📈 StockSense India</h1>
-                <div class="text-[10px] text-green/60 mt-1 font-bold tracking-wider hidden md:block">MARKET DASHBOARD</div>
-            </div>
-            <div class="hidden md:block mt-3 text-[11px] text-slate-500 leading-relaxed">
-                Data: Yahoo Finance (may be delayed)<br>AI: Claude via Puter.js
-            </div>
+            <nav class="tabs" aria-label="Sections">
+                <button type="button" class="tab" data-view="today">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                    Today
+                </button>
+                <button type="button" class="tab" data-view="stock">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
+                    Stocks
+                </button>
+                <button type="button" class="tab" data-view="news">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M8 9h5M8 13h5"/></svg>
+                    News
+                </button>
+            </nav>
+
+            <details class="settings">
+                <summary aria-label="AI settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+                    <span class="settings-label">AI settings</span>
+                </summary>
+                <div class="settings-panel">
+                    <label for="model-selector">AI model</label>
+                    <select id="model-selector" class="input"></select>
+                    <p>Explanations are written by Claude through your Puter account. Puter may ask you to sign in the first time.</p>
+                </div>
+            </details>
         </div>
-        <nav class="p-3 flex-1 flex flex-row md:flex-col gap-2 overflow-x-auto whitespace-nowrap" aria-label="Sections">
-            <button type="button" data-tab="overview" class="nav-btn md:w-full text-left px-3 py-2.5 rounded-md text-[13px] border-b-2 md:border-b-0 md:border-l-2 flex items-center gap-2 transition-all">
-                <span class="text-lg" aria-hidden="true">📊</span> Market Overview
-            </button>
-            <button type="button" data-tab="crisis" class="nav-btn md:w-full text-left px-3 py-2.5 rounded-md text-[13px] border-b-2 md:border-b-0 md:border-l-2 flex items-center gap-2 transition-all">
-                <span class="text-lg" aria-hidden="true">🌍</span> Geopolitical / Crisis News
-            </button>
-            <button type="button" data-tab="commodities" class="nav-btn md:w-full text-left px-3 py-2.5 rounded-md text-[13px] border-b-2 md:border-b-0 md:border-l-2 flex items-center gap-2 transition-all">
-                <span class="text-lg" aria-hidden="true">🪙</span> Commodities & Index
-            </button>
-            <button type="button" data-tab="stock" class="nav-btn md:w-full text-left px-3 py-2.5 rounded-md text-[13px] border-b-2 md:border-b-0 md:border-l-2 flex items-center gap-2 transition-all">
-                <span class="text-lg" aria-hidden="true">📈</span> Individual Stock Deep Dive
-            </button>
-        </nav>
-        <div class="p-4 border-t border-white/5">
-            <label for="model-selector" class="block text-[10px] font-bold tracking-wider text-slate-500 mb-1.5">AI MODEL</label>
-            <select id="model-selector"
-                class="w-full bg-black/50 border border-white/10 rounded-md px-2 py-1.5 text-xs text-white focus:outline-none focus:border-purple cursor-pointer"></select>
-            <p class="text-[10px] text-slate-600 mt-1.5 leading-snug">AI runs through your Puter account. Puter may ask you to sign in.</p>
-        </div>
-    </aside>
+    </header>
 
-    <!-- Main Content -->
-    <main class="w-full md:ml-[235px] flex-1 p-4 md:p-8 overflow-y-auto">
-
-        <!-- Tab: Overview -->
-        <section id="tab-overview" class="tab-content max-w-4xl space-y-6">
+    <main>
+        <!-- Today -->
+        <section id="view-today" class="view" aria-labelledby="today-heading" hidden>
             <div>
-                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Market Overview</h2>
-                <p class="text-[13.5px] text-slate-400">Latest closing prices from Yahoo Finance, with a plain-language AI summary.</p>
+                <p class="dateline" id="today-dateline">Latest close</p>
+                <h1 id="today-heading" class="market-sentence" aria-live="polite">
+                    <span class="skel w-90"></span><span class="skel w-60"></span>
+                </h1>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" id="overview-metrics">
-                <div class="glass-card flex items-center justify-center p-8"><div class="loader"></div></div>
-            </div>
-
-            <div class="glass-card accent-border-green">
-                <h3 class="text-sm font-extrabold text-green mb-3">🤖 AI Market Pulse</h3>
-                <div id="overview-ai-summary" class="ai-text" aria-live="polite"><span class="loader align-middle mr-2"></span> Analyzing market conditions...</div>
-                <div class="ai-footer">
-                    <span>Data: <a id="overview-ai-source" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline">…</a></span>
-                    <span class="ai-model-tag" data-ai-model-for="overview"></span>
+            <div class="split">
+                <div class="sheet">
+                    <div class="sheet-head">
+                        <h2 class="sheet-title">Markets</h2>
+                        <span class="sheet-sub">Last month, and the change on the last trading day</span>
+                    </div>
+                    <ul class="markets" id="markets">
+                        <li class="market"><span class="skel w-60"></span></li>
+                        <li class="market"><span class="skel w-75"></span></li>
+                        <li class="market"><span class="skel w-60"></span></li>
+                    </ul>
                 </div>
-            </div>
-        </section>
 
-        <!-- Tab: Crisis -->
-        <section id="tab-crisis" class="tab-content max-w-4xl space-y-6 hidden">
-            <div>
-                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Macro & Crisis Intelligence</h2>
-                <p class="text-[13.5px] text-slate-400">Wars, sanctions, oil shocks: the latest headlines from Google News, explained for the retail investor.</p>
-            </div>
-
-            <div id="crisis-banner" role="alert"
-                class="hidden bg-gradient-to-br from-red/10 to-orange/5 border border-red/20 rounded-xl p-5">
-                <div class="flex items-center gap-3 mb-2">
-                    <span class="text-2xl" aria-hidden="true">🚨</span>
-                    <h3 class="font-extrabold text-red text-lg">Possible crisis flagged</h3>
-                </div>
-                <p class="text-sm text-slate-300 ml-9" id="crisis-alert-text"></p>
-            </div>
-
-            <div class="glass-card accent-border-red">
-                <h3 class="text-sm font-extrabold text-red mb-3">🌍 Latest Headlines</h3>
-                <div id="crisis-news-list" class="space-y-3"><div class="loader"></div></div>
-            </div>
-
-            <div class="glass-card">
-                <h3 class="text-sm font-extrabold text-purple mb-3">🤖 AI Impact Explainer</h3>
-                <div id="crisis-ai-analysis" class="ai-text" aria-live="polite"><span class="loader align-middle mr-2"></span> Reading the headlines...</div>
-                <div class="ai-footer">
-                    <span>Headlines: <a id="crisis-ai-source" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline">…</a></span>
-                    <span class="ai-model-tag" data-ai-model-for="crisis"></span>
-                </div>
-            </div>
-        </section>
-
-        <!-- Tab: Commodities -->
-        <section id="tab-commodities" class="tab-content max-w-4xl space-y-6 hidden">
-            <div>
-                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Gold, Silver, Oil & Indices</h2>
-                <p class="text-[13.5px] text-slate-400">How each asset moved on the last trading day, and what it signals to Indian investors.</p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="commodities-grid">
-                <div class="loader m-8"></div>
-            </div>
-
-            <div class="glass-card accent-border-yellow">
-                <h3 class="text-sm font-extrabold text-yellow mb-3">🤖 AI Commodity Narrative</h3>
-                <div id="commodities-ai-outlook" class="ai-text" aria-live="polite"><span class="loader align-middle mr-2"></span> Generating context...</div>
-                <div class="ai-footer">
-                    <span>Data: <a id="commodities-ai-source" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline">…</a></span>
-                    <span class="ai-model-tag" data-ai-model-for="overview"></span>
-                </div>
-            </div>
-        </section>
-
-        <!-- Tab: Stock -->
-        <section id="tab-stock" class="tab-content max-w-4xl space-y-6 hidden">
-            <div>
-                <h2 class="text-2xl font-black text-slate-100 tracking-tight mb-2">Individual Stock Deep Dive</h2>
-                <p class="text-[13.5px] text-slate-400">Price history with a plain-language AI chart summary and Q&A. Bare NSE symbols (e.g. RELIANCE) work; use .BO for BSE.</p>
-            </div>
-
-            <form id="ticker-form" class="flex gap-3 items-center flex-wrap" autocomplete="off">
-                <div class="relative w-64">
-                    <label for="ticker-input" class="sr-only">Ticker symbol</label>
-                    <input type="text" id="ticker-input" value="RELIANCE" placeholder="e.g. RELIANCE, TCS, AAPL"
-                        class="bg-black/50 border border-white/10 rounded-md px-3 py-2 text-sm text-white w-full focus:outline-none focus:border-green transition-colors"
-                        role="combobox" aria-autocomplete="list" aria-controls="autocomplete-dropdown" aria-expanded="false">
-                    <div id="autocomplete-dropdown" role="listbox"
-                        class="absolute z-50 w-full mt-1 bg-[#1a1c23] border border-white/10 rounded-md shadow-xl hidden max-h-60 overflow-y-auto">
+                <div class="sheet">
+                    <h2 class="sheet-title">What it means</h2>
+                    <div class="reading" id="today-ai" aria-live="polite" style="margin-top: 12px">
+                        <span class="skel w-90"></span><span class="skel w-75"></span><span class="skel w-90"></span><span class="skel w-40"></span>
+                    </div>
+                    <div class="ai-meta">
+                        <span data-ai-model-for="today">Written by AI from the prices on this page.</span>
+                        <a id="today-source" href="https://finance.yahoo.com/markets/" target="_blank" rel="noopener noreferrer">Prices from Yahoo Finance</a>
                     </div>
                 </div>
-                <button type="submit"
-                    class="bg-green/20 hover:bg-green/30 border border-green/30 text-green font-bold text-sm px-4 py-2 rounded-md transition-colors">Analyze</button>
-                <div class="flex gap-1 items-center ml-2" role="group" aria-label="AI language">
-                    <span class="text-[11px] text-slate-500 mr-1" aria-hidden="true">🌐</span>
-                    <button type="button" data-lang="english" class="lang-btn px-2.5 py-1 rounded text-[11px] font-bold transition-colors">English</button>
-                    <button type="button" data-lang="hindi" class="lang-btn px-2.5 py-1 rounded text-[11px] font-bold transition-colors">हिंदी</button>
+            </div>
+        </section>
+
+        <!-- Stocks -->
+        <section id="view-stock" class="view" aria-labelledby="stock-heading" hidden>
+            <h1 id="stock-heading" class="sr-only">Look up a stock</h1>
+            <form id="ticker-form" class="lookup" autocomplete="off" role="search">
+                <div class="field">
+                    <label for="ticker-input" class="sr-only">Stock symbol or company name</label>
+                    <input type="text" id="ticker-input" class="input" value="RELIANCE"
+                        placeholder="Symbol or company, e.g. TCS or Apple"
+                        role="combobox" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false">
+                    <div id="suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
+                </div>
+                <button type="submit" class="btn">Look up</button>
+                <div class="segmented lang-switch" role="group" aria-label="Language for explanations">
+                    <button type="button" data-lang="english" aria-pressed="true">English</button>
+                    <button type="button" data-lang="hindi" aria-pressed="false" lang="hi">हिंदी</button>
                 </div>
             </form>
 
-            <div class="flex gap-2 items-center flex-wrap" role="group" aria-label="Chart period">
-                <button type="button" class="period-btn" data-period="5d">1W</button>
-                <button type="button" class="period-btn" data-period="1mo">1M</button>
-                <button type="button" class="period-btn" data-period="6mo">6M</button>
-                <button type="button" class="period-btn" data-period="1y">1Y</button>
-                <button type="button" class="period-btn" data-period="5y">5Y</button>
-                <button type="button" class="period-btn" data-period="max">All Time</button>
-            </div>
+            <p id="stock-error" class="error-line" role="alert" hidden></p>
 
-            <div id="stock-error" class="text-red text-sm hidden" role="alert"></div>
-
-            <div id="stock-loader" class="hidden glass-card flex justify-center p-12"><div class="loader"></div></div>
-
-            <div id="stock-content" class="hidden space-y-6">
-                <div class="flex justify-between items-end glass-card p-4 gap-4 flex-wrap">
+            <div id="stock-body" class="view" hidden>
+                <div class="quote-head">
                     <div>
-                        <h3 id="stock-ticker" class="text-xl font-black text-white">---</h3>
-                        <div class="flex gap-2 text-xs text-slate-400 mt-1 flex-wrap">
-                            <span>52W H: <span id="stock-high"></span></span>
-                            <span aria-hidden="true">•</span>
-                            <span>52W L: <span id="stock-low"></span></span>
-                            <span aria-hidden="true">•</span>
-                            <span>Close of <span id="stock-asof"></span></span>
+                        <div class="quote-ticker" id="stock-ticker"></div>
+                        <div class="price-xl" id="stock-price"></div>
+                        <div class="quote-asof" id="stock-asof"></div>
+                    </div>
+                    <div class="quote-changes">
+                        <span id="stock-change-period"></span>
+                        <span class="day" id="stock-change-day"></span>
+                    </div>
+                </div>
+
+                <div class="sheet">
+                    <div class="chart-legend">
+                        <div class="segmented" role="group" aria-label="Chart period">
+                            <button type="button" data-period="5d">1W</button>
+                            <button type="button" data-period="1mo">1M</button>
+                            <button type="button" data-period="6mo">6M</button>
+                            <button type="button" data-period="1y">1Y</button>
+                            <button type="button" data-period="5y">5Y</button>
+                            <button type="button" data-period="max">All</button>
+                        </div>
+                        <output id="chart-hover" aria-live="off">Hover over the chart to see a day's price</output>
+                    </div>
+                    <div class="chart" id="chart" role="img" aria-label="Price chart"></div>
+                </div>
+
+                <div class="split">
+                    <div class="sheet">
+                        <h2 class="sheet-title">Where it sits in the past year</h2>
+                        <div class="range" id="range"></div>
+                        <dl class="stats" id="stats"></dl>
+                    </div>
+
+                    <div class="sheet">
+                        <h2 class="sheet-title">In plain words</h2>
+                        <div class="reading" id="stock-ai" aria-live="polite" style="margin-top: 12px"></div>
+                        <div class="ai-meta">
+                            <span data-ai-model-for="stock"></span>
+                            <a id="stock-source" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance</a>
                         </div>
                     </div>
-                    <div class="text-right ml-auto">
-                        <div class="text-2xl font-black text-white" id="stock-price"></div>
-                        <div class="text-sm font-bold mt-1" id="stock-change-period"></div>
-                        <div class="text-[11px] font-bold mt-0.5" id="stock-change-day"></div>
-                    </div>
                 </div>
 
-                <div class="glass-card"><div id="tv-chart" class="h-[360px] w-full"></div></div>
-
-                <div class="glass-card accent-border-blue">
-                    <h3 class="text-sm font-extrabold text-blue mb-3">🤖 Plain-Language Chart Summary</h3>
-                    <div id="stock-ai-summary" class="ai-text" aria-live="polite"></div>
-                    <div class="ai-footer">
-                        <span>Data: <a id="stock-ai-source" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline">…</a></span>
-                        <span class="ai-model-tag" data-ai-model-for="stock"></span>
-                    </div>
-                </div>
-
-                <!-- Ask AI a Custom Question -->
-                <div class="glass-card accent-border-green">
-                    <h3 class="text-sm font-extrabold text-teal mb-1">💬 Ask AI About This Stock</h3>
-                    <p class="text-[11px] text-slate-500 mb-3">The AI only sees the price data above. It has no live news or company filings, so check the links below for anything beyond the chart.</p>
-                    <form id="question-form" class="flex gap-3 items-center flex-wrap">
-                        <label for="stock-question-input" class="sr-only">Your question</label>
-                        <input type="text" id="stock-question-input" maxlength="500"
-                            placeholder="e.g. How volatile has this been? Is it near its 52-week high?"
-                            class="bg-black/50 border border-white/10 rounded-md px-3 py-2 text-sm text-white flex-1 min-w-[200px] focus:outline-none focus:border-teal transition-colors">
-                        <button type="submit"
-                            class="bg-teal/20 hover:bg-teal/30 border border-teal/30 text-teal font-bold text-sm px-4 py-2 rounded-md transition-colors whitespace-nowrap">Ask AI</button>
+                <div class="sheet">
+                    <h2 class="sheet-title" id="ask-title">Ask about this stock</h2>
+                    <p class="sheet-sub">The AI sees only the prices on this page, not news or company results.</p>
+                    <form id="question-form" class="ask">
+                        <label for="question-input" class="sr-only">Your question</label>
+                        <input type="text" id="question-input" class="input" maxlength="500"
+                            placeholder="e.g. How bumpy has the price been this year?">
+                        <button type="submit" class="btn">Ask</button>
                     </form>
-                    <div id="stock-question-response" class="ai-text mt-5 hidden" aria-live="polite"></div>
-                    <div id="stock-question-footer" class="ai-footer hidden">
-                        <span class="flex flex-wrap gap-2 items-center">Check it yourself:
-                            <a id="source-link-yahoo" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline font-bold">Yahoo Finance</a>
-                            <a id="source-link-tv" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline font-bold">TradingView</a>
-                            <a id="source-link-screener" href="#" target="_blank" rel="noopener noreferrer" class="text-blue hover:underline font-bold">Screener.in</a>
-                        </span>
-                        <span class="ai-model-tag" data-ai-model-for="question"></span>
+                    <div id="ask-answer" class="ask-answer" hidden>
+                        <div class="reading" id="ask-text" aria-live="polite"></div>
+                        <div class="ai-meta">
+                            <span data-ai-model-for="question"></span>
+                            <span class="check-links">Check for yourself:
+                                <a id="link-yahoo" href="#" target="_blank" rel="noopener noreferrer">Yahoo Finance</a>
+                                <a id="link-tv" href="#" target="_blank" rel="noopener noreferrer">TradingView</a>
+                                <a id="link-screener" href="#" target="_blank" rel="noopener noreferrer">Screener.in</a>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="stock-loading" class="view" hidden aria-hidden="true">
+                <div><span class="skel w-40"></span><span class="skel w-60" style="height: 3em"></span></div>
+                <div class="sheet" style="height: 400px"><span class="skel block"></span></div>
+            </div>
+        </section>
+
+        <!-- News -->
+        <section id="view-news" class="view" aria-labelledby="news-heading" hidden>
+            <div>
+                <p class="dateline">From Google News</p>
+                <h1 id="news-heading" class="market-sentence">Headlines that could move Indian markets</h1>
+            </div>
+
+            <div id="crisis-notice" class="notice" role="alert" hidden>
+                <h2 id="crisis-title"></h2>
+                <p>The AI flagged this from the headlines alone. Read the articles before acting on it.</p>
+            </div>
+
+            <div class="split">
+                <div class="sheet">
+                    <h2 class="sheet-title">Latest headlines</h2>
+                    <ol class="headlines" id="headlines" style="margin-top: 12px">
+                        <li class="headline"><span class="skel w-90"></span></li>
+                        <li class="headline"><span class="skel w-75"></span></li>
+                    </ol>
+                </div>
+                <div class="sheet">
+                    <h2 class="sheet-title">Why it matters</h2>
+                    <div class="reading" id="news-ai" aria-live="polite" style="margin-top: 12px">
+                        <span class="skel w-90"></span><span class="skel w-75"></span><span class="skel w-60"></span>
+                    </div>
+                    <div class="ai-meta">
+                        <span data-ai-model-for="news">Written by AI from these headlines only.</span>
+                        <a id="news-source" href="#" target="_blank" rel="noopener noreferrer">Google News</a>
                     </div>
                 </div>
             </div>
         </section>
-
-        <p class="max-w-4xl text-xs text-slate-500 mt-10 italic">⚠️ Not investment advice. AI summaries are generated from the data shown and can be wrong. Prices may be delayed.</p>
     </main>
+
+    <p class="disclaimer">Not investment advice. Prices come from Yahoo Finance and may be delayed. AI explanations are written from the data shown and can be wrong.</p>
 
     <script src="app.js"></script>
 </body>

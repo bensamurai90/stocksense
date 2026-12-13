@@ -10,10 +10,11 @@ A market dashboard for Indian retail investors. It shows indices, currencies, co
 
 ## Features
 
-- **Market overview**: Nifty 50, USD/INR, gold and Brent crude with 1-day changes, plus an AI summary.
-- **Crisis intelligence**: latest macro and geopolitical headlines from Google News. The AI flags anything that looks like a major crisis and explains why it might matter.
-- **Commodities**: gold (₹ per 10 g) and silver (₹ per kg), converted from international futures prices, plus Brent crude.
-- **Stock deep dive**: interactive chart (1W to all-time), 52-week range, a plain-language chart summary, and Q&A about the stock. Bare NSE symbols like `RELIANCE` work; use `.BO` for BSE and plain symbols like `AAPL` for global stocks.
+- **Today**: the day's close as a plain sentence ("The Nifty 50 closed at 24,211 points, up 1.85% on the day…"), then Nifty 50, USD/INR, gold (₹ per 10 g), silver (₹ per kg) and Brent crude, each with a 1-month sparkline and its 1-day change, plus an AI explanation.
+- **Stocks**: price chart from 1 week to all-time; hover over it to see any day's price and the change since the start. A 52-week range bar shows where today's price sits, and plain stats cover the period: highest and lowest close, biggest one-day rise and fall, and the typical daily move. Then an AI chart summary in English or Hindi, and Q&A. Bare NSE symbols like `RELIANCE` work; use `.BO` for BSE and plain symbols like `AAPL` for global stocks.
+- **News**: the latest macro and geopolitical headlines from Google News. The AI flags anything that looks like a major crisis and explains why it might matter.
+
+On phones the tabs move to a bottom bar, and the AI model picker sits behind the settings button.
 
 ### What the AI does and doesn't know
 
@@ -28,7 +29,8 @@ These are COMEX futures prices (USD per troy ounce) converted at the current USD
 | Layer | What |
 | --- | --- |
 | Backend | Python, FastAPI, `yfinance`, `feedparser` |
-| Frontend | Plain HTML/JS, Tailwind (Play CDN), Lightweight Charts 4, marked + DOMPurify |
+| Frontend | Plain HTML, CSS and JS (no build step), Lightweight Charts 4, marked + DOMPurify |
+| Type | Anek Devanagari and Tiro Devanagari Hindi, self-hosted (SIL Open Font License). Both cover Latin and Devanagari. |
 | AI | Claude via Puter.js, called from the browser |
 
 Puter.js uses a "user-pays" model: each visitor's AI usage goes on their own Puter account, and Puter may ask them to sign in. So the site owner needs no API key and pays nothing for AI. The model picker in the sidebar lists Claude models that Puter currently offers.
@@ -61,7 +63,8 @@ app/
 frontend/
   index.html   Layout
   app.js       All browser logic
-  styles.css
+  styles.css   Design tokens and components (colour and type rules are at the top)
+  fonts/       Self-hosted woff2 files and their licences
 tests/         pytest suite; upstream calls are faked, so it runs offline
 main.py        Shim so `uvicorn main:app` keeps working
 ```
@@ -98,5 +101,4 @@ curl -sL <url> | openssl dgst -sha384 -binary | base64
 ## Known limitations
 
 - Yahoo Finance has no official public API. `yfinance` can break when Yahoo changes things, and heavy use can get rate-limited (responses are cached to reduce this).
-- Tailwind's Play CDN compiles CSS in the browser. That's fine here; a production build would use the Tailwind CLI.
 - Puter model names change over time. If a model stops working, pick another in the sidebar.

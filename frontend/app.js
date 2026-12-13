@@ -4,7 +4,7 @@
  * StockSense India frontend
  * - Market data comes from our FastAPI backend (/api/*).
  * - AI text comes from Claude through Puter.js, called from the browser, so
- *   usage is billed to the visitor's Puter account, not to the site owner.
+ *   usage goes on the visitor's Puter account, not the site owner's.
  * ========================================================================= */
 
 // Fallback model list, used until (or if) Puter's live model list loads.
@@ -17,14 +17,20 @@ const FALLBACK_MODELS = [
 const DEFAULT_MODEL = 'claude-sonnet-4-6';
 const MODEL_STORAGE_KEY = 'stocksense.model';
 
+const COLORS = { ink: '#1F1B3D', slate: '#5A5675', rule: '#D6D1E3', gain: '#0B7353', loss: '#B0362A' };
+
+const VIEWS = ['today', 'stock', 'news'];
+const LEGACY_HASHES = { overview: 'today', commodities: 'today', crisis: 'news' };
+
 const state = {
     period: '1mo',
     language: 'english',
-    stock: null,          // last successful /api/stock response
-    stockRequest: 0,      // increments on every stock load, so stale responses are ignored
+    stock: null, // last successful /api/stock response
+    stockRequest: 0, // increments on every stock load, so stale responses are ignored
     abort: null,
-    loaded: { overview: false, crisis: false, stock: false },
+    loaded: { today: false, news: false, stock: false },
     chart: null,
+    series: null,
     modelsRefreshed: false,
 };
 
@@ -38,16 +44,47 @@ function escapeHTML(value) {
     }[ch]));
 }
 
-function formatNumber(value, { currency = null, digits = 2 } = {}) {
-    if (value === null || value === undefined || Number.isNaN(value)) return '—';
-    const locale = currency === 'INR' || currency === '₹' ? 'en-IN' : 'en-US';
-    return Number(value).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+function isRupee(currencyOrPrefix) {
+    return currencyOrPrefix === 'INR' || currencyOrPrefix === '₹';
 }
 
-function formatChange(pct) {
-    if (pct === null || pct === undefined) return { text: '—', up: null };
-    const up = pct >= 0;
-    return { text: `${up ? '▲' : '▼'} ${Math.abs(pct).toFixed(2)}%`, up };
+function formatNumber(value, { currency = null, digits = 2 } = {}) {
+    if (value === null || value === undefined || Number.isNaN(value)) return '—';
+    return Number(value).toLocaleString(isRupee(currency) ? 'en-IN' : 'en-US', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+    });
+}
+
+/** "+1.85%" / "−0.05%" with a real minus sign. */
+function signedPct(pct, digits = 2) {
+    if (pct === null || pct === undefined) return '—';
+    const abs = Math.abs(pct).toFixed(digits);
+    return `${pct >= 0 ? '+' : '−'}${abs}%`;
+}
+
+function directionClass(pct) {
+    if (pct === null || pct === undefined) return 'muted';
+    return pct >= 0 ? 'gain' : 'loss';
+}
+
+function changeWords(pct) {
+    if (pct === null || pct === undefined) return null;
+    if (Math.abs(pct) < 0.005) return 'flat';
+    return `${pct > 0 ? 'up' : 'down'} ${Math.abs(pct).toFixed(2)}%`;
+}
+
+function parseDay(isoDay) {
+    // "2026-12-11" -> local date (avoid the UTC shift of new Date("2026-12-11"))
+    const [y, m, d] = String(isoDay).split('-').map(Number);
+    return new Date(y, m - 1, d);
+}
+
+function formatDay(isoDay, withWeekday = false) {
+    if (!isoDay) return '';
+    const opts = { day: 'numeric', month: 'short', year: 'numeric' };
+    if (withWeekday) Object.assign(opts, { weekday: 'long', month: 'long' });
+    return parseDay(isoDay).toLocaleDateString('en-IN', opts);
 }
 
 function formatDateTime(iso) {
@@ -66,12 +103,12 @@ function renderMarkdown(el, text) {
     }
 }
 
-function showLoading(el, message) {
-    el.innerHTML = `<span class="loader align-middle mr-2"></span> ${escapeHTML(message)}`;
+function showSkeleton(el, widths = [90, 75, 90, 40]) {
+    el.innerHTML = widths.map((w) => `<span class="skel w-${w}"></span>`).join('');
 }
 
 function showError(el, message) {
-    el.innerHTML = `<span class="text-red">${escapeHTML(message)}</span>`;
+    el.innerHTML = `<p class="error">${escapeHTML(message)}</p>`;
 }
 
 async function getJSON(url, options = {}) {
@@ -85,10 +122,9 @@ async function getJSON(url, options = {}) {
     return body;
 }
 
-function setSource(id, source) {
+function setLink(id, source) {
     const el = $(id);
     if (!el || !source) return;
-    el.textContent = source.name;
     el.href = source.url;
 }
 
@@ -104,13 +140,7 @@ function selectedModel() {
 function populateModels(models) {
     const select = $('model-selector');
     const wanted = select.value || storageGet(MODEL_STORAGE_KEY) || DEFAULT_MODEL;
-    select.innerHTML = '';
-    for (const m of models) {
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.name || m.id;
-        select.appendChild(opt);
-    }
+    select.replaceChildren(...models.map((m) => new Option(m.name || m.id, m.id)));
     if (models.some((m) => m.id === wanted)) select.value = wanted;
 }
 
@@ -146,23 +176,23 @@ function extractText(response) {
 }
 
 async function askAI(prompt) {
-    if (!window.puter?.ai?.chat) throw new Error('Puter.js did not load, so AI features are unavailable.');
+    if (!window.puter?.ai?.chat) throw new Error('Puter.js did not load, so explanations are unavailable');
     const model = selectedModel();
     const response = await puter.ai.chat(prompt, { model, normalize: true });
     const text = extractText(response).trim();
-    if (!text) throw new Error('The AI returned an empty answer.');
+    if (!text) throw new Error('The AI returned an empty answer');
     refreshModelList();
     return { text, model };
 }
 
 function aiErrorMessage(err) {
     const msg = String(err?.message || err || 'unknown error');
-    return `AI summary unavailable: ${msg}. If this keeps happening, pick a different model in the sidebar.`;
+    return `Couldn't write an explanation: ${msg}. Try again, or choose another model in AI settings.`;
 }
 
 function tagModel(target, model) {
     document.querySelectorAll(`[data-ai-model-for="${target}"]`).forEach((el) => {
-        el.textContent = model ? `AI-generated by ${model}. Can be wrong.` : '';
+        el.textContent = model ? `Written by ${model} from the data shown. It can be wrong.` : '';
     });
 }
 
@@ -172,202 +202,331 @@ function languageInstruction() {
         : 'Respond entirely in English.';
 }
 
-/* ------------------------------------------------------------------ tabs */
+/* ----------------------------------------------------------------- views */
 
-const TABS = ['overview', 'crisis', 'commodities', 'stock'];
-
-function switchTab(tabId) {
-    if (!TABS.includes(tabId)) tabId = 'overview';
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
-        const active = btn.dataset.tab === tabId;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-current', active ? 'page' : 'false');
-        if (active) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // horizontal nav on mobile
+function showView(view) {
+    view = LEGACY_HASHES[view] || view;
+    if (!VIEWS.includes(view)) view = 'today';
+    document.querySelectorAll('.tab').forEach((tab) => {
+        tab.setAttribute('aria-current', tab.dataset.view === view ? 'page' : 'false');
     });
-    document.querySelectorAll('.tab-content').forEach((el) => el.classList.add('hidden'));
-    $(`tab-${tabId}`).classList.remove('hidden');
-    if (location.hash !== `#${tabId}`) history.replaceState(null, '', `#${tabId}`);
+    VIEWS.forEach((v) => { $(`view-${v}`).hidden = v !== view; });
+    if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
 
-    if ((tabId === 'overview' || tabId === 'commodities') && !state.loaded.overview) loadOverview();
-    if (tabId === 'crisis' && !state.loaded.crisis) loadCrisis();
-    if (tabId === 'stock' && !state.loaded.stock) { state.loaded.stock = true; loadStock(); }
-    if (tabId === 'stock' && state.chart) resizeChart();
+    if (view === 'today' && !state.loaded.today) loadToday();
+    if (view === 'news' && !state.loaded.news) loadNews();
+    if (view === 'stock' && !state.loaded.stock) { state.loaded.stock = true; loadStock(); }
+    if (view === 'stock') requestAnimationFrame(resizeChart);
 }
 
-/* ------------------------------------------------- overview & commodities */
+/* ----------------------------------------------------------------- today */
 
-const ASSET_STYLE = {
-    nifty: { emoji: '📊', color: 'text-blue' },
-    usdinr: { emoji: '💱', color: 'text-purple' },
-    gold: { emoji: '🥇', color: 'text-yellow' },
-    silver: { emoji: '🥈', color: 'text-slate-300' },
-    brent: { emoji: '🛢️', color: 'text-orange' },
+function n(text) {
+    return `<span class="n">${escapeHTML(text)}</span>`;
+}
+
+function changeSpan(pct) {
+    const words = changeWords(pct);
+    return words ? `<span class="${directionClass(pct)}">${words}</span>` : '';
+}
+
+/** Build the headline sentence from the data. Deterministic: no AI involved. */
+function marketSentence(byKey) {
+    const parts = [];
+    const nifty = byKey.nifty;
+    if (nifty?.price != null) {
+        const chg = changeSpan(nifty.change_pct);
+        parts.push(`The Nifty 50 closed at ${n(formatNumber(nifty.price, { currency: 'INR', digits: 0 }))} points${chg ? `, ${chg} on the day` : ''}.`);
+    }
+    const fx = byKey.usdinr;
+    if (fx?.price != null) {
+        let rupee = '';
+        if (fx.change_pct != null && Math.abs(fx.change_pct) >= 0.05) {
+            rupee = fx.change_pct > 0 ? ', so the rupee was a little weaker' : ', so the rupee was a little stronger';
+        }
+        parts.push(`One dollar bought ${n(`₹${formatNumber(fx.price, { currency: 'INR' })}`)}${rupee}.`);
+    }
+    const gold = byKey.gold;
+    const brent = byKey.brent;
+    const tail = [];
+    if (gold?.price != null) {
+        const chg = changeSpan(gold.change_pct);
+        tail.push(`gold was ${n(`₹${formatNumber(gold.price, { currency: 'INR', digits: 0 })}`)} for 10 grams${chg ? ` (${chg})` : ''}`);
+    }
+    if (brent?.price != null) {
+        const chg = changeSpan(brent.change_pct);
+        tail.push(`Brent crude ended at ${n(`$${formatNumber(brent.price)}`)} a barrel${chg ? ` (${chg})` : ''}`);
+    }
+    if (tail.length) {
+        const s = tail.join(', and ');
+        parts.push(`${s.charAt(0).toUpperCase()}${s.slice(1)}.`);
+    }
+    return parts.join(' ') || 'Market prices are unavailable right now.';
+}
+
+function sparkline(values) {
+    const v = (values || []).filter((x) => x !== null && x !== undefined);
+    if (v.length < 2) return '<svg class="spark" aria-hidden="true"></svg>';
+    const W = 96, H = 28, pad = 3;
+    const min = Math.min(...v), max = Math.max(...v);
+    const span = max - min || 1;
+    const pts = v.map((y, i) => [
+        (i / (v.length - 1)) * W,
+        pad + (1 - (y - min) / span) * (H - pad * 2),
+    ]);
+    const color = v[v.length - 1] >= v[0] ? COLORS.gain : COLORS.loss;
+    const [lx, ly] = pts[pts.length - 1];
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="${pts.map((p) => p.map((x) => x.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.2" fill="${color}"/>
+    </svg>`;
+}
+
+const UNIT_LABELS = {
+    nifty: 'Index points',
+    usdinr: 'Rupees per dollar',
+    gold: 'Per 10 g, international price*',
+    silver: 'Per 1 kg, international price*',
+    brent: 'Per barrel',
 };
 
-function assetPrice(a) {
-    if (a.price === null) return 'Unavailable';
-    return `${a.prefix}${formatNumber(a.price, { currency: a.prefix })}`;
-}
-
-function changeBadge(pct, extraClass = '') {
-    const c = formatChange(pct);
-    const color = c.up === null ? 'bg-white/5 text-slate-400' : c.up ? 'bg-green/10 text-green' : 'bg-red/10 text-red';
-    return `<span class="text-xs font-bold px-2 py-0.5 rounded ${color} ${extraClass}">${c.text}</span>`;
-}
-
-async function loadOverview() {
-    state.loaded.overview = true;
-    const grid = $('commodities-grid');
-    const ovGrid = $('overview-metrics');
+async function loadToday() {
+    state.loaded.today = true;
+    const list = $('markets');
     try {
         const data = await getJSON('/api/commodities');
-
-        grid.innerHTML = data.assets.map((a) => {
-            const s = ASSET_STYLE[a.key] || { emoji: '📌', color: 'text-slate-200' };
-            return `
-            <div class="glass-card flex items-start gap-4">
-                <span class="text-3xl" aria-hidden="true">${s.emoji}</span>
-                <div class="flex-1">
-                    <h4 class="text-[13px] font-bold ${s.color}">${escapeHTML(a.label)} <span class="text-slate-500 font-normal">(${escapeHTML(a.unit)})</span></h4>
-                    <div class="flex justify-between items-end mt-1 gap-2">
-                        <span class="text-lg font-black text-white">${escapeHTML(assetPrice(a))}</span>
-                        ${changeBadge(a.change_pct)}
-                    </div>
-                    <div class="text-[10px] text-slate-500 mt-1">Change: ${escapeHTML(a.change_basis)}${a.as_of ? ` · close of ${escapeHTML(a.as_of)}` : ''}</div>
-                    ${a.note ? `<p class="text-[10.5px] text-slate-500 mt-1 leading-snug">${escapeHTML(a.note)}</p>` : ''}
-                </div>
-            </div>`;
-        }).join('');
-
         const byKey = Object.fromEntries(data.assets.map((a) => [a.key, a]));
-        ovGrid.innerHTML = ['nifty', 'usdinr', 'gold', 'brent'].filter((k) => byKey[k]).map((k) => {
-            const a = byKey[k];
-            return `
-            <div class="glass-card px-4 py-3">
-                <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">${escapeHTML(a.label)}</h4>
-                <div class="text-lg font-black text-white mt-1">${escapeHTML(assetPrice(a))}</div>
-                <div class="text-[10px] text-slate-500">${escapeHTML(a.unit)}</div>
-                <div class="mt-1.5">${changeBadge(a.change_pct, 'text-[11px]')} <span class="text-[10px] text-slate-500">1 day</span></div>
-            </div>`;
-        }).join('');
 
-        setSource('overview-ai-source', data.source);
-        setSource('commodities-ai-source', data.source);
+        const asOf = byKey.nifty?.as_of || data.assets.find((a) => a.as_of)?.as_of;
+        $('today-dateline').textContent = asOf ? `Close of ${formatDay(asOf, true)}` : 'Latest close';
+        $('today-heading').innerHTML = marketSentence(byKey);
 
+        list.innerHTML = data.assets.map((a) => `
+            <li class="market">
+                <div>
+                    <div class="market-name">${escapeHTML(a.label)}</div>
+                    <div class="market-unit">${escapeHTML(UNIT_LABELS[a.key] || a.unit)}</div>
+                </div>
+                ${sparkline(a.spark)}
+                <div class="market-price num">${a.price === null ? '<span class="muted">Unavailable</span>' : `${escapeHTML(a.prefix)}${formatNumber(a.price, { currency: a.prefix })}`}</div>
+                <div class="market-change num ${directionClass(a.change_pct)}">${signedPct(a.change_pct)}</div>
+            </li>`).join('')
+            + `<li class="market-note">*Converted from international futures prices. Indian prices are higher because they include import duty and GST. The change shown is for the dollar price.</li>`;
+
+        setLink('today-source', data.source);
+
+        const aiEl = $('today-ai');
         try {
             const { text, model } = await askAI(data.ai_prompt);
-            renderMarkdown($('overview-ai-summary'), text);
-            renderMarkdown($('commodities-ai-outlook'), text);
-            tagModel('overview', model);
+            renderMarkdown(aiEl, text);
+            tagModel('today', model);
         } catch (err) {
-            console.error('AI error (overview):', err);
-            showError($('overview-ai-summary'), aiErrorMessage(err));
-            showError($('commodities-ai-outlook'), aiErrorMessage(err));
+            console.error('AI error (today):', err);
+            showError(aiEl, aiErrorMessage(err));
         }
     } catch (err) {
         console.error(err);
-        state.loaded.overview = false; // allow a retry on the next tab visit
-        const msg = `Could not load market data: ${err.message}`;
-        showError(grid, msg);
-        showError(ovGrid, msg);
-        showError($('overview-ai-summary'), 'No data to summarize.');
-        showError($('commodities-ai-outlook'), 'No data to summarize.');
+        state.loaded.today = false; // allow a retry on the next visit
+        $('today-heading').textContent = 'Market prices are unavailable right now.';
+        list.innerHTML = `<li class="empty">${escapeHTML(err.message)} Reload the page to try again.</li>`;
+        $('today-ai').innerHTML = '<p class="muted">There is nothing to explain until prices load.</p>';
     }
 }
 
-/* ---------------------------------------------------------------- crisis */
+/* ------------------------------------------------------------------ news */
 
-async function loadCrisis() {
-    state.loaded.crisis = true;
-    const list = $('crisis-news-list');
-    const analysis = $('crisis-ai-analysis');
+async function loadNews() {
+    state.loaded.news = true;
+    const list = $('headlines');
+    const aiEl = $('news-ai');
     try {
         const data = await getJSON('/api/crisis');
-        setSource('crisis-ai-source', data.source);
+        setLink('news-source', data.source);
 
         if (!data.news.length) {
-            list.innerHTML = '<p class="text-sm text-slate-400">No headlines found right now.</p>';
-            analysis.textContent = 'Nothing to analyze.';
+            list.innerHTML = '<li class="empty">No headlines right now. Check back later.</li>';
+            aiEl.innerHTML = '<p class="muted">There is nothing to explain yet.</p>';
             return;
         }
 
-        list.innerHTML = data.news.map((n, i) => `
-            <div class="bg-black/40 border border-white/5 rounded-lg p-3">
-                <a href="${escapeHTML(n.link)}" target="_blank" rel="noopener noreferrer"
-                   class="text-[13.5px] font-bold text-slate-200 hover:text-blue transition-colors">${i + 1}. ${escapeHTML(n.title)}</a>
-                <div class="text-[11px] text-slate-500 mt-1">${escapeHTML(n.source)}${n.published ? ` • ${escapeHTML(formatDateTime(n.published))}` : ''}</div>
-            </div>`).join('');
+        list.innerHTML = data.news.map((item) => `
+            <li class="headline">
+                <div>
+                    <a href="${escapeHTML(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHTML(item.title)}</a>
+                    <small>${escapeHTML(item.source)}${item.published ? `, ${escapeHTML(formatDateTime(item.published))}` : ''}</small>
+                </div>
+            </li>`).join('');
 
         try {
             const { text, model } = await askAI(data.ai_prompt);
             const [firstLine, ...rest] = text.split('\n');
-            const crisisMatch = firstLine.match(new RegExp(`${data.markers.crisis}\\s*:?\\s*(.*)`));
-            const body = firstLine.includes(data.markers.crisis) || firstLine.includes(data.markers.no_crisis)
-                ? rest.join('\n').trim()
-                : text;
+            const crisis = firstLine.match(new RegExp(`${data.markers.crisis}\\s*:?\\s*(.*)`));
+            const hasMarker = firstLine.includes(data.markers.crisis) || firstLine.includes(data.markers.no_crisis);
+            const body = hasMarker ? rest.join('\n').trim() : text;
 
-            if (crisisMatch) {
-                $('crisis-banner').classList.remove('hidden');
-                $('crisis-alert-text').textContent = `${crisisMatch[1].replace(/[[\]]/g, '').trim()}. `
-                    + 'The AI flagged this from the headlines alone. Read the articles before acting on it.';
+            if (crisis) {
+                const title = crisis[1].replace(/[[\]]/g, '').trim();
+                $('crisis-title').textContent = title ? `Possible crisis: ${title}` : 'Possible crisis flagged';
+                $('crisis-notice').hidden = false;
             }
-            renderMarkdown(analysis, body || text);
-            tagModel('crisis', model);
+            renderMarkdown(aiEl, body || text);
+            tagModel('news', model);
         } catch (err) {
-            console.error('AI error (crisis):', err);
-            showError(analysis, aiErrorMessage(err));
+            console.error('AI error (news):', err);
+            showError(aiEl, aiErrorMessage(err));
         }
     } catch (err) {
         console.error(err);
-        state.loaded.crisis = false;
-        showError(list, `Could not load headlines: ${err.message}`);
-        showError(analysis, 'No headlines to analyze.');
+        state.loaded.news = false;
+        list.innerHTML = `<li class="empty">${escapeHTML(err.message)} Reload the page to try again.</li>`;
+        aiEl.innerHTML = '<p class="muted">There is nothing to explain until headlines load.</p>';
     }
 }
 
 /* ----------------------------------------------------------------- stock */
 
-function setActive(selector, attr, value) {
-    document.querySelectorAll(selector).forEach((btn) => btn.classList.toggle('active', btn.dataset[attr] === value));
+function setPressed(selector, attr, value) {
+    document.querySelectorAll(selector).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value)));
+}
+
+function money(value, data, digits = 2) {
+    return value === null || value === undefined ? '—' : `${data.currency_symbol}${formatNumber(value, { currency: data.currency, digits })}`;
 }
 
 function resizeChart() {
-    const el = $('tv-chart');
+    const el = $('chart');
     if (state.chart && el.clientWidth > 0) state.chart.applyOptions({ width: el.clientWidth, height: el.clientHeight });
 }
 
-function drawChart(points, up) {
-    const el = $('tv-chart');
+function timeToISO(t) {
+    if (typeof t === 'string') return t;
+    if (t && typeof t === 'object') return `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+    if (typeof t === 'number') return new Date(t * 1000).toISOString().slice(0, 10);
+    return '';
+}
+
+const HOVER_HINT = window.matchMedia('(hover: none)').matches
+    ? "Touch the chart to see a day's price"
+    : "Hover over the chart to see a day's price";
+
+function drawChart(data, up) {
+    const el = $('chart');
     if (state.chart) { state.chart.remove(); state.chart = null; }
+    const legend = $('chart-hover');
+    legend.textContent = HOVER_HINT;
     if (!window.LightweightCharts) {
-        el.innerHTML = '<p class="text-sm text-slate-400 p-4">Chart library failed to load.</p>';
+        el.innerHTML = '<p class="empty">The chart library did not load. Reload the page to try again.</p>';
         return;
     }
     el.innerHTML = '';
+    const points = data.chart.filter((p) => p.value !== null);
+    const line = up === false ? COLORS.loss : COLORS.gain;
+    const tint = up === false ? '176, 54, 42' : '11, 115, 83';
+
     state.chart = LightweightCharts.createChart(el, {
         width: el.clientWidth,
-        height: el.clientHeight || 360,
-        layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#cbd5e1' },
-        grid: { vertLines: { color: 'rgba(255,255,255,0.05)' }, horzLines: { color: 'rgba(255,255,255,0.05)' } },
-        rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
-        timeScale: { borderColor: 'rgba(255,255,255,0.1)' },
+        height: el.clientHeight || 340,
+        layout: { background: { type: 'solid', color: 'transparent' }, textColor: COLORS.slate, fontFamily: 'Anek, system-ui, sans-serif', fontSize: 12 },
+        grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(214, 209, 227, 0.7)' } },
+        rightPriceScale: { borderVisible: false },
+        timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+        crosshair: {
+            vertLine: { color: COLORS.slate, labelBackgroundColor: COLORS.ink, style: 3 },
+            horzLine: { color: COLORS.slate, labelBackgroundColor: COLORS.ink, style: 3 },
+        },
+        localization: { priceFormatter: (p) => money(p, data) },
+        handleScroll: false,
+        handleScale: false,
     });
-    const series = state.chart.addLineSeries({ color: up === false ? '#f87171' : '#22c55e', lineWidth: 2 });
-    series.setData(points.filter((p) => p.value !== null));
+    state.series = state.chart.addAreaSeries({
+        lineColor: line,
+        lineWidth: 2,
+        topColor: `rgba(${tint}, 0.18)`,
+        bottomColor: `rgba(${tint}, 0.01)`,
+        priceLineVisible: false,
+        lastValueVisible: true,
+    });
+    state.series.setData(points);
     state.chart.timeScale().fitContent();
+
+    const start = points[0]?.value;
+    state.chart.subscribeCrosshairMove((param) => {
+        const point = param.time ? param.seriesData.get(state.series) : null;
+        if (!point || !param.point) { legend.textContent = HOVER_HINT; return; }
+        const pct = start ? ((point.value - start) / start) * 100 : null;
+        legend.innerHTML = `<strong class="num">${escapeHTML(money(point.value, data))}</strong> on ${escapeHTML(formatDay(timeToISO(param.time)))}`
+            + (pct === null ? '' : `, <span class="${directionClass(pct)}">${signedPct(pct, 1)}</span> since the start of the chart`);
+    });
+}
+
+function renderRange(data) {
+    const el = $('range');
+    const { low_52w: low, high_52w: high, current_price: price } = data;
+    if (low === null || high === null || price === null || high <= low) {
+        el.innerHTML = '<p class="empty">Not enough price history for a 52-week range.</p>';
+        return;
+    }
+    const pct = Math.min(100, Math.max(0, ((price - low) / (high - low)) * 100));
+    let sentence;
+    if (pct >= 95) sentence = `At ${money(price, data)}, it is close to its highest price of the past year.`;
+    else if (pct <= 5) sentence = `At ${money(price, data)}, it is close to its lowest price of the past year.`;
+    else sentence = `At ${money(price, data)}, it is ${Math.round(pct)}% of the way from the year's low to its high.`;
+
+    el.innerHTML = `
+        <div class="range-track" role="img" aria-label="${escapeHTML(sentence)}">
+            <div class="range-fill" style="width: ${pct.toFixed(1)}%"></div>
+            <div class="range-dot" style="left: ${pct.toFixed(1)}%"></div>
+        </div>
+        <div class="range-ends num">
+            <div><strong>${escapeHTML(money(low, data))}</strong>52-week low</div>
+            <div><strong>${escapeHTML(money(high, data))}</strong>52-week high</div>
+        </div>
+        <p class="range-sentence">${escapeHTML(sentence)}</p>`;
+}
+
+/** Plain statistics over the chart period, computed from the closes we already have. */
+function periodStats(points) {
+    const v = points.filter((p) => p.value !== null);
+    if (v.length < 2) return null;
+    let hi = v[0], lo = v[0], bestUp = null, bestDown = null, absSum = 0;
+    for (let i = 1; i < v.length; i++) {
+        if (v[i].value > hi.value) hi = v[i];
+        if (v[i].value < lo.value) lo = v[i];
+        const pct = ((v[i].value - v[i - 1].value) / v[i - 1].value) * 100;
+        absSum += Math.abs(pct);
+        if (!bestUp || pct > bestUp.pct) bestUp = { pct, time: v[i].time };
+        if (!bestDown || pct < bestDown.pct) bestDown = { pct, time: v[i].time };
+    }
+    return { hi, lo, bestUp, bestDown, typical: absSum / (v.length - 1) };
+}
+
+function renderStats(data) {
+    const s = periodStats(data.chart);
+    const el = $('stats');
+    if (!s) { el.innerHTML = ''; return; }
+    const label = data.period_label;
+    const item = (dt, dd, sub, cls = '') => `<div class="stat"><dt>${escapeHTML(dt)}</dt><dd class="num ${cls}">${escapeHTML(dd)}<small>${escapeHTML(sub)}</small></dd></div>`;
+    el.innerHTML = [
+        item(`Highest close, ${label}`, money(s.hi.value, data), formatDay(s.hi.time)),
+        item(`Lowest close, ${label}`, money(s.lo.value, data), formatDay(s.lo.time)),
+        item('Biggest one-day rise', signedPct(s.bestUp.pct), formatDay(s.bestUp.time), s.bestUp.pct >= 0 ? 'gain' : ''),
+        item('Biggest one-day fall', signedPct(s.bestDown.pct), formatDay(s.bestDown.time), s.bestDown.pct < 0 ? 'loss' : ''),
+        item('Typical daily move', `${s.typical.toFixed(2)}%`, 'Average size of a day\'s change, up or down'),
+    ].join('');
 }
 
 async function generateStockSummary() {
     const data = state.stock;
     if (!data) return;
-    const el = $('stock-ai-summary');
+    const el = $('stock-ai');
     const requestId = state.stockRequest;
-    showLoading(el, `Analyzing with ${selectedModel()}...`);
+    showSkeleton(el);
     tagModel('stock', null);
     try {
         const { text, model } = await askAI(`${data.ai_prompt}\n${languageInstruction()}`);
         if (requestId !== state.stockRequest) return; // a newer stock was loaded meanwhile
         renderMarkdown(el, text);
+        el.lang = state.language === 'hindi' ? 'hi' : 'en';
         tagModel('stock', model);
     } catch (err) {
         if (requestId !== state.stockRequest) return;
@@ -384,79 +543,74 @@ async function loadStock() {
     state.abort = new AbortController();
     const requestId = ++state.stockRequest;
 
-    $('stock-content').classList.add('hidden');
-    $('stock-error').classList.add('hidden');
-    $('stock-loader').classList.remove('hidden');
-    $('stock-question-response').classList.add('hidden');
-    $('stock-question-footer').classList.add('hidden');
+    $('stock-error').hidden = true;
+    $('stock-body').hidden = true;
+    $('stock-loading').hidden = false;
+    $('ask-answer').hidden = true;
 
     try {
         const data = await getJSON(`/api/stock/${encodeURIComponent(ticker)}?period=${state.period}`, { signal: state.abort.signal });
         if (requestId !== state.stockRequest) return;
         state.stock = data;
 
-        $('stock-loader').classList.add('hidden');
-        $('stock-content').classList.remove('hidden');
+        $('stock-loading').hidden = true;
+        $('stock-body').hidden = false;
 
-        const sym = data.currency_symbol;
-        const money = (v) => (v === null ? '—' : `${sym}${formatNumber(v, { currency: data.currency })}`);
         $('stock-ticker').textContent = data.ticker;
-        $('stock-high').textContent = money(data.high_52w);
-        $('stock-low').textContent = money(data.low_52w);
-        $('stock-asof').textContent = data.as_of;
-        $('stock-price').textContent = money(data.current_price);
+        $('stock-price').textContent = money(data.current_price, data);
+        $('stock-asof').textContent = `Close of ${formatDay(data.as_of)}${data.currency ? `, in ${data.currency}` : ''}`;
 
-        const periodChange = formatChange(data.period_change_pct);
         const periodEl = $('stock-change-period');
-        periodEl.textContent = `${periodChange.text} over ${data.period_label}`;
-        periodEl.className = `text-sm font-bold mt-1 ${periodChange.up === false ? 'text-red' : 'text-green'}`;
-
-        const dayChange = formatChange(data.day_change_pct);
+        periodEl.textContent = `${signedPct(data.period_change_pct)} over ${data.period_label}`;
+        periodEl.className = `num ${directionClass(data.period_change_pct)}`;
         const dayEl = $('stock-change-day');
-        dayEl.textContent = `${dayChange.text} last day`;
-        dayEl.className = `text-[11px] font-bold mt-0.5 ${dayChange.up === false ? 'text-red/80' : 'text-green/80'}`;
+        dayEl.textContent = `${signedPct(data.day_change_pct)} on the last trading day`;
+        dayEl.className = `day num ${directionClass(data.day_change_pct)}`;
 
-        setSource('stock-ai-source', data.source);
-        drawChart(data.chart, periodChange.up);
+        $('ask-title').textContent = `Ask about ${data.ticker}`;
+        setLink('stock-source', data.source);
+        $('stock-source').textContent = `Prices from ${data.source.name}`;
+
+        drawChart(data, data.period_change_pct === null ? null : data.period_change_pct >= 0);
+        renderRange(data);
+        renderStats(data);
         generateStockSummary();
     } catch (err) {
         if (err.name === 'AbortError' || requestId !== state.stockRequest) return;
-        $('stock-loader').classList.add('hidden');
+        $('stock-loading').hidden = true;
         const errEl = $('stock-error');
-        errEl.classList.remove('hidden');
-        errEl.textContent = err.message;
+        errEl.hidden = false;
+        errEl.textContent = `${err.message} Check the symbol, or add .NS for NSE or .BO for BSE.`;
     }
 }
 
 function setStockLinks(ticker) {
-    const yahoo = $('source-link-yahoo');
-    yahoo.href = `https://finance.yahoo.com/quote/${encodeURIComponent(ticker)}`;
+    $('link-yahoo').href = `https://finance.yahoo.com/quote/${encodeURIComponent(ticker)}`;
 
     let tv = ticker;
     if (tv.endsWith('.NS')) tv = `NSE-${tv.slice(0, -3)}`;
     else if (tv.endsWith('.BO')) tv = `BSE-${tv.slice(0, -3)}`;
-    $('source-link-tv').href = `https://www.tradingview.com/symbols/${encodeURIComponent(tv)}/`;
+    $('link-tv').href = `https://www.tradingview.com/symbols/${encodeURIComponent(tv)}/`;
 
-    const screener = $('source-link-screener');
+    const screener = $('link-screener');
     const indian = /\.(NS|BO)$/.test(ticker);
-    screener.classList.toggle('hidden', !indian);
+    screener.hidden = !indian;
     if (indian) screener.href = `https://www.screener.in/company/${encodeURIComponent(ticker.replace(/\.(NS|BO)$/, ''))}/`;
 }
 
 async function askStockQuestion() {
-    const question = $('stock-question-input').value.trim();
+    const question = $('question-input').value.trim();
     const data = state.stock;
     if (!question || !data) return;
 
-    const responseEl = $('stock-question-response');
-    const footer = $('stock-question-footer');
-    responseEl.classList.remove('hidden');
-    footer.classList.add('hidden');
-    showLoading(responseEl, 'Thinking...');
+    const answer = $('ask-answer');
+    const textEl = $('ask-text');
+    answer.hidden = false;
+    showSkeleton(textEl, [90, 75, 60]);
+    tagModel('question', null);
     const requestId = state.stockRequest;
 
-    const sym = data.currency_symbol;
-    const fmt = (v) => (v === null ? 'not available' : `${sym}${v}`);
+    const fmt = (v) => (v === null ? 'not available' : money(v, data));
     const pct = (v) => (v === null ? 'not available' : `${v.toFixed(2)}%`);
     const prompt = `You are helping a retail investor understand a stock. You only have the price data below.
 You do NOT have news, company filings, financial statements, analyst reports or any live information.
@@ -481,14 +635,14 @@ End with: "Not investment advice."`;
     try {
         const { text, model } = await askAI(prompt);
         if (requestId !== state.stockRequest) return;
-        renderMarkdown(responseEl, text);
+        renderMarkdown(textEl, text);
+        textEl.lang = state.language === 'hindi' ? 'hi' : 'en';
         tagModel('question', model);
         setStockLinks(data.ticker);
-        footer.classList.remove('hidden');
     } catch (err) {
         if (requestId !== state.stockRequest) return;
         console.error('AI error (question):', err);
-        showError(responseEl, aiErrorMessage(err));
+        showError(textEl, aiErrorMessage(err));
     }
 }
 
@@ -496,63 +650,61 @@ End with: "Not investment advice."`;
 
 function setupAutocomplete() {
     const input = $('ticker-input');
-    const dropdown = $('autocomplete-dropdown');
+    const box = $('suggestions');
     let timer = null;
     let items = [];
     let highlighted = -1;
     let latestQuery = '';
 
     const close = () => {
-        dropdown.classList.add('hidden');
+        box.hidden = true;
         input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
         highlighted = -1;
     };
 
     const choose = (item) => {
         input.value = item.symbol;
         close();
+        state.loaded.stock = true;
         loadStock();
     };
 
     const highlight = (index) => {
         highlighted = index;
-        [...dropdown.children].forEach((el, i) => el.classList.toggle('highlighted', i === index));
+        [...box.children].forEach((el, i) => el.setAttribute('aria-selected', String(i === index)));
+        if (index >= 0) input.setAttribute('aria-activedescendant', `suggestion-${index}`);
     };
 
     input.addEventListener('input', () => {
         clearTimeout(timer);
         const query = input.value.trim();
-        if (!query) { close(); dropdown.replaceChildren(); return; }
+        if (!query) { close(); box.replaceChildren(); return; }
         timer = setTimeout(async () => {
             latestQuery = query;
             try {
                 const results = await getJSON(`/api/search?q=${encodeURIComponent(query)}`);
                 if (query !== latestQuery) return; // a newer query is in flight
                 items = results || [];
-                dropdown.replaceChildren();
-                items.forEach((item, i) => {
+                box.replaceChildren(...items.map((item, i) => {
                     const row = document.createElement('div');
-                    row.className = 'ac-item px-3 py-2 hover:bg-white/10 cursor-pointer border-b border-white/5 last:border-0';
+                    row.className = 'suggestion';
+                    row.id = `suggestion-${i}`;
                     row.setAttribute('role', 'option');
-                    const sym = document.createElement('div');
-                    sym.className = 'font-bold text-sm text-white';
+                    row.setAttribute('aria-selected', 'false');
+                    const sym = document.createElement('b');
                     sym.textContent = item.symbol;
-                    const meta = document.createElement('div');
-                    meta.className = 'text-xs text-slate-400 flex justify-between';
                     const name = document.createElement('span');
-                    name.className = 'truncate pr-2';
                     name.textContent = item.name;
-                    const exch = document.createElement('span');
-                    exch.className = 'text-[10px] text-slate-500 bg-white/5 px-1 rounded';
+                    const exch = document.createElement('small');
                     exch.textContent = item.exchange;
-                    meta.append(name, exch);
-                    row.append(sym, meta);
+                    row.append(sym, name, exch);
                     row.addEventListener('mousedown', (e) => { e.preventDefault(); choose(item); });
                     row.addEventListener('mouseenter', () => highlight(i));
-                    dropdown.appendChild(row);
-                });
+                    return row;
+                }));
                 if (items.length) {
-                    dropdown.classList.remove('hidden');
+                    box.hidden = false;
                     input.setAttribute('aria-expanded', 'true');
                     highlighted = -1;
                 } else {
@@ -561,11 +713,11 @@ function setupAutocomplete() {
             } catch (err) {
                 console.error('Search error:', err);
             }
-        }, 300);
+        }, 250);
     });
 
     input.addEventListener('keydown', (e) => {
-        const open = !dropdown.classList.contains('hidden');
+        const open = !box.hidden;
         if (e.key === 'ArrowDown' && open) { e.preventDefault(); highlight(Math.min(highlighted + 1, items.length - 1)); }
         else if (e.key === 'ArrowUp' && open) { e.preventDefault(); highlight(Math.max(highlighted - 1, 0)); }
         else if (e.key === 'Enter' && open && highlighted >= 0) { e.preventDefault(); choose(items[highlighted]); }
@@ -581,32 +733,35 @@ function init() {
     populateModels(FALLBACK_MODELS);
     $('model-selector').addEventListener('change', (e) => storageSet(MODEL_STORAGE_KEY, e.target.value));
 
-    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    // Close the settings popover when clicking elsewhere or pressing Escape
+    const settings = document.querySelector('.settings');
+    document.addEventListener('click', (e) => { if (settings.open && !settings.contains(e.target)) settings.open = false; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && settings.open) { settings.open = false; settings.querySelector('summary').focus(); } });
 
-    document.querySelectorAll('.period-btn').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => showView(tab.dataset.view)));
+
+    document.querySelectorAll('[data-period]').forEach((btn) => btn.addEventListener('click', () => {
         state.period = btn.dataset.period;
-        setActive('.period-btn', 'period', state.period);
+        setPressed('[data-period]', 'period', state.period);
         if (state.loaded.stock) loadStock();
     }));
-    setActive('.period-btn', 'period', state.period);
+    setPressed('[data-period]', 'period', state.period);
 
-    document.querySelectorAll('.lang-btn').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-lang]').forEach((btn) => btn.addEventListener('click', () => {
         if (state.language === btn.dataset.lang) return;
         state.language = btn.dataset.lang;
-        setActive('.lang-btn', 'lang', state.language);
+        setPressed('[data-lang]', 'lang', state.language);
         generateStockSummary(); // re-explain the current chart in the new language
     }));
-    setActive('.lang-btn', 'lang', state.language);
 
     $('ticker-form').addEventListener('submit', (e) => { e.preventDefault(); state.loaded.stock = true; loadStock(); });
     $('question-form').addEventListener('submit', (e) => { e.preventDefault(); askStockQuestion(); });
 
     setupAutocomplete();
-    new ResizeObserver(resizeChart).observe($('tv-chart'));
+    new ResizeObserver(resizeChart).observe($('chart'));
 
-    const initial = location.hash.replace('#', '');
-    switchTab(TABS.includes(initial) ? initial : 'overview');
-    window.addEventListener('hashchange', () => switchTab(location.hash.replace('#', '')));
+    showView(location.hash.replace('#', ''));
+    window.addEventListener('hashchange', () => showView(location.hash.replace('#', '')));
 }
 
 document.addEventListener('DOMContentLoaded', init);
