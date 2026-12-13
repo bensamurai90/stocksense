@@ -4,13 +4,15 @@ Google News search feeds are ordered by relevance, not date, and without a
 `when:` window they happily return stories that are months old. So we:
   1. ask for a recent window (config.NEWS_WINDOW),
   2. drop anything older than config.NEWS_MAX_AGE_HOURS ourselves, and
-  3. sort newest first before taking the top few.
+  3. sort newest first before taking the top few, and
+  4. skip near-duplicates (one wire story syndicated by several outlets).
 """
 
 from __future__ import annotations
 
 import calendar
 import logging
+import re
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -36,6 +38,19 @@ def _clean_title(title: str, source: str) -> str:
     """Google appends ' - Source Name' to every title; we show the source separately."""
     suffix = f" - {source}"
     return title[: -len(suffix)].rstrip() if source and title.endswith(suffix) else title
+
+
+_WORD = re.compile(r"[a-z0-9]{3,}")
+
+
+def _words(title: str) -> set[str]:
+    return set(_WORD.findall(title.lower()))
+
+
+def is_near_duplicate(title: str, seen: list[set[str]], threshold: float = 0.5) -> bool:
+    """True if the title shares at least `threshold` of its words (Jaccard) with one already kept."""
+    words = _words(title)
+    return any(words and len(words & other) / len(words | other) >= threshold for other in seen)
 
 
 def parse_entries(
@@ -71,7 +86,16 @@ def parse_entries(
             }
         )
     items.sort(key=lambda i: i["published"], reverse=True)
-    return items[:limit]
+    kept: list[dict[str, Any]] = []
+    seen: list[set[str]] = []
+    for item in items:
+        if is_near_duplicate(item["title"], seen):
+            continue
+        kept.append(item)
+        seen.append(_words(item["title"]))
+        if len(kept) >= limit:
+            break
+    return kept
 
 
 @ttl_cache(config.CACHE_TTL_NEWS)

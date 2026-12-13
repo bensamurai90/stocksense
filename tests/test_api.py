@@ -121,9 +121,15 @@ class TestNews:
     def test_limit_keeps_newest(self):
         assert [i["title"] for i in self.parse(limit=1)] == ["Sensex hits record"]
 
+    def test_near_duplicates_skipped(self):
+        seen = [news._words("Canada, India agree to slash or eliminate most tariffs")]
+        assert news.is_near_duplicate("Canada, India to slash or eliminate most tariffs", seen)
+        assert not news.is_near_duplicate("Costlier food set to keep India's retail inflation above 6%", seen)
+
     def test_feed_url_asks_for_recent_stories(self):
         assert "when%3A2d" in news.FEED_URL
         assert "OR" in news.FEED_URL
+        assert "box+office" in news.FEED_URL
 
     def test_crisis_prompt_has_dates_and_ages(self):
         items = self.parse()

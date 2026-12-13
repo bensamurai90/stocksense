@@ -24,7 +24,12 @@ UPSTREAM_TIMEOUT_SECONDS = 8
 
 # Any of these topics, about India. Google News search treats bare words as "all must
 # match", which only finds big crisis stories, so the topics are OR-ed together.
-NEWS_QUERY = 'India (RBI OR rupee OR inflation OR Sensex OR Nifty OR "oil prices" OR war OR sanctions OR tariffs)'
+# Bare words like "war" pull in film and sports stories, hence the market-specific
+# terms and the exclusions.
+NEWS_QUERY = (
+    'India (economy OR RBI OR rupee OR inflation OR Sensex OR Nifty OR "stock market" '
+    'OR "oil prices" OR geopolitical OR sanctions OR tariffs) -"box office" -movie -film -cricket'
+)
 # Without a when: window, Google News returns the most relevant stories, which can be
 # months old. The server also drops anything older than NEWS_MAX_AGE_HOURS, in case
 # Google ignores the window.
