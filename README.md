@@ -1,4 +1,4 @@
-# 📈 StockSense
+# 📈 SamjhoMarket
 
 [![CI](https://github.com/bensamurai90/stocksense/actions/workflows/ci.yml/badge.svg)](https://github.com/bensamurai90/stocksense/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)

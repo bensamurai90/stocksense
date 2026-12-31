@@ -111,5 +111,5 @@ def test_missing_fundamentals_framed_as_tool_limit():
         "low_52w": 80.0,
     }
     q = prompts.stock_question(snap, {}, "What should I watch?")
-    assert "a data-access limit of StockSense, not a fact about the company" in q
+    assert "a data-access limit of SamjhoMarket, not a fact about the company" in q
     assert "never present it as a risk" in q

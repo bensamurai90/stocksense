@@ -124,7 +124,7 @@ def stock_context(s: dict[str, Any], ctx: dict[str, Any], now: datetime | None =
             lines.append(f"- Business: {f['summary']}")
     else:
         lines.append(
-            "Fundamentals: not available in this tool (a data-access limit of StockSense, "
+            "Fundamentals: not available in this tool (a data-access limit of SamjhoMarket, "
             "not a fact about the company)."
         )
 

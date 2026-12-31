@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="StockSense: today's markets and any stock's chart, explained in plain English.">
+    <meta name="description" content="SamjhoMarket: Indian markets and any stock's chart, explained in plain English.">
     <meta name="theme-color" content="#ECE9F3">
-    <title>StockSense</title>
+    <title>SamjhoMarket: markets, explained simply</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234F3FB8'/><path d='M7 21l6-6 4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
     <link rel="preload" href="fonts/anek-devanagari-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/tiro-devanagari-hindi-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,7 +24,10 @@
 <body>
     <header class="topbar">
         <div class="topbar-inner">
-            <div class="wordmark">StockSense</div>
+            <a class="brand" href="#today" aria-label="SamjhoMarket home">
+                <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M7 20.5l5.5-5.5 4 4L25 10.5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="10.5" r="2.2" fill="#fff"/></svg>
+                <span class="wordmark">Samjho<span class="wordmark-accent">Market</span></span>
+            </a>
 
             <nav class="tabs" aria-label="Sections">
                 <button type="button" class="tab" data-view="today">
@@ -41,6 +44,7 @@
                 </button>
             </nav>
 
+            <p class="tagline">Markets, explained simply</p>
         </div>
     </header>
 
@@ -68,7 +72,7 @@
                 </div>
 
                 <div class="sheet">
-                    <h2 class="sheet-title">What it means</h2>
+                    <h2 class="sheet-title">What it means <span class="ai-pill">AI</span></h2>
                     <div class="reading" id="today-ai" aria-live="polite" style="margin-top: 12px">
                         <span class="skel w-90"></span><span class="skel w-75"></span><span class="skel w-90"></span><span class="skel w-40"></span>
                     </div>
@@ -93,6 +97,16 @@
                 </div>
                 <button type="submit" class="btn">Look up</button>
             </form>
+
+            <div class="popular" role="group" aria-label="Popular stocks">
+                <span class="popular-label">Popular:</span>
+                <button type="button" class="chip" data-ticker="RELIANCE">Reliance</button>
+                <button type="button" class="chip" data-ticker="TCS">TCS</button>
+                <button type="button" class="chip" data-ticker="HDFCBANK">HDFC Bank</button>
+                <button type="button" class="chip" data-ticker="INFY">Infosys</button>
+                <button type="button" class="chip" data-ticker="ITC">ITC</button>
+                <button type="button" class="chip" data-ticker="SBIN">SBI</button>
+            </div>
 
             <p id="stock-error" class="error-line" role="alert" hidden></p>
 
@@ -132,7 +146,7 @@
                     </div>
 
                     <div class="sheet">
-                        <h2 class="sheet-title">In plain words</h2>
+                        <h2 class="sheet-title">In plain words <span class="ai-pill">AI</span></h2>
                         <div class="reading" id="stock-ai" aria-live="polite" style="margin-top: 12px"></div>
                         <ol class="sources" id="stock-ai-sources" hidden></ol>
                         <div class="ai-meta">
@@ -192,7 +206,7 @@
                     </ol>
                 </div>
                 <div class="sheet">
-                    <h2 class="sheet-title">Why it matters</h2>
+                    <h2 class="sheet-title">Why it matters <span class="ai-pill">AI</span></h2>
                     <div class="reading" id="news-ai" aria-live="polite" style="margin-top: 12px">
                         <span class="skel w-90"></span><span class="skel w-75"></span><span class="skel w-60"></span>
                     </div>
@@ -205,7 +219,15 @@
         </section>
     </main>
 
-    <p class="disclaimer">Not investment advice. Prices come from Yahoo Finance and may be delayed. AI explanations are written from the data shown and can be wrong.</p>
+    <footer class="footer">
+        <div class="footer-inner">
+            <div class="footer-brand">
+                <span class="wordmark">Samjho<span class="wordmark-accent">Market</span></span>
+                <span class="muted">Indian markets, in plain words.</span>
+            </div>
+            <p class="disclaimer">Not investment advice. Prices come from Yahoo Finance and may be delayed. AI explanations are written from the data shown and can be wrong.</p>
+        </div>
+    </footer>
 
     <script src="app.js"></script>
 </body>

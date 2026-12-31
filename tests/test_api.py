@@ -15,7 +15,7 @@ def test_health(client):
 def test_frontend_served(client):
     res = client.get("/")
     assert res.status_code == 200
-    assert "StockSense" in res.text
+    assert "SamjhoMarket" in res.text
     assert client.get("/app.js").status_code == 200
 
 

@@ -1,1 +1,1 @@
-"""StockSense India backend package."""
+"""SamjhoMarket backend package."""

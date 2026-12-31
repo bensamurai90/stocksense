@@ -15,9 +15,9 @@ from pydantic import BaseModel, Field
 from . import ai, config, insights, market, news, prompts
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-log = logging.getLogger("stocksense")
+log = logging.getLogger("samjhomarket")
 
-app = FastAPI(title="StockSense India API", version="2.0.0")
+app = FastAPI(title="SamjhoMarket API", version="2.0.0")
 
 if config.CORS_ORIGINS:
     app.add_middleware(

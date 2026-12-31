@@ -1,5 +1,5 @@
 /* =========================================================================
-   StockSense India: "the patient explainer"
+   SamjhoMarket: "the patient explainer"
    A calm, bilingual reading desk. Numbers are shown, then said in words.
 
    Colour rules
@@ -118,13 +118,17 @@ a { color: var(--violet); text-underline-offset: 0.18em; }
     height: 60px;
     display: flex; align-items: center; gap: 32px;
 }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand-mark { width: 30px; height: 30px; color: var(--violet); flex: none; }
 .wordmark {
     font-size: var(--t-md);
     font-weight: 700;
-    font-stretch: 125%;
+    font-stretch: 118%;
     letter-spacing: -0.01em;
     white-space: nowrap;
 }
+.wordmark-accent { color: var(--violet); font-weight: 500; }
+.tagline { margin-left: auto; color: var(--slate); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
 
 .tabs { display: flex; gap: 4px; height: 100%; }
 .tab {
@@ -149,12 +153,27 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     border: 1px solid var(--rule);
     border-radius: var(--radius);
     padding: clamp(16px, 2.2vw, 24px);
+    box-shadow: 0 1px 2px rgba(31, 27, 61, 0.04), 0 8px 24px -16px rgba(31, 27, 61, 0.18);
+}
+.ai-pill {
+    display: inline-block; vertical-align: 0.15em; margin-left: 6px;
+    padding: 1px 8px; border-radius: 999px;
+    background: var(--violet-soft); color: var(--violet);
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em;
 }
 .sheet-title { font-size: var(--t-md); font-weight: 600; line-height: 1.3; }
 .sheet-sub { color: var(--slate); font-size: var(--t-sm); margin-top: 2px; }
 .sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 
-.disclaimer { max-width: var(--page); margin: 0 auto; padding: 0 var(--gap) 40px; color: var(--slate); font-size: var(--t-sm); }
+.footer { border-top: 1px solid var(--rule); background: var(--sheet); }
+.footer-inner {
+    max-width: var(--page); margin: 0 auto; padding: 24px var(--gap) 32px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 32px;
+}
+.footer-brand { display: grid; gap: 2px; }
+.footer-brand .wordmark { font-size: var(--t-base); }
+.footer-brand .muted { font-size: var(--t-sm); }
+.disclaimer { max-width: 60ch; color: var(--slate); font-size: var(--t-sm); }
 
 /* ---- Reading text (AI output and sentences) ----------------------------- */
 .reading {
@@ -202,6 +221,8 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     border-top: 1px solid var(--rule);
 }
 .market:first-child { border-top: 0; padding-top: 4px; }
+.market { transition: background-color 120ms ease; }
+.market:hover { background: rgba(228, 224, 246, 0.45); }
 .market-name { font-weight: 600; }
 .market-unit { color: var(--slate); font-size: var(--t-sm); }
 .market-note { grid-column: 1 / -1; color: var(--slate); font-size: var(--t-sm); margin-top: -6px; line-height: 1.4; }
@@ -340,6 +361,10 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 .ask-form .btn[disabled] { opacity: 0.6; cursor: progress; }
 .ask-foot { color: var(--slate); font-size: var(--t-sm); margin-top: -8px; }
 
+.popular { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -8px; }
+.popular-label { color: var(--slate); font-size: var(--t-sm); font-weight: 500; margin-right: 2px; }
+.popular .chip { background: var(--sheet); }
+
 .empty { color: var(--slate); padding: 8px 0; }
 .error-line { color: var(--loss); font-weight: 500; }
 
@@ -382,8 +407,10 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     .tab { flex: 1; flex-direction: column; justify-content: center; gap: 2px; font-size: var(--t-sm); border-bottom: 0; border-top: 2px solid transparent; margin: 0; }
     .tab[aria-current='page'] { border-top-color: var(--violet); }
     .tab svg { width: 22px; height: 22px; }
-    main { padding-bottom: 96px; }
-    .disclaimer { padding-bottom: 96px; }
+    main { padding-bottom: 32px; }
+    .footer-inner { padding-bottom: 96px; }
+    .tagline { display: none; }
+    .brand-mark { width: 26px; height: 26px; }
     .market { grid-template-columns: minmax(0, 1fr) 64px auto; gap: 4px 12px; }
     .spark { width: 64px; }
     .market-change { grid-column: 3; grid-row: 2; font-size: var(--t-sm); margin-top: -8px; }

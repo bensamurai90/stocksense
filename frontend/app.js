@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================================
- * StockSense India frontend
+ * SamjhoMarket frontend
  * - Market data comes from our FastAPI backend (/api/*).
  * - AI explanations also come from our backend (/api/ai/*), which calls the
  *   model through OpenRouter. The API key never reaches the browser.
@@ -759,6 +759,11 @@ function init() {
 
 
     $('ticker-form').addEventListener('submit', (e) => { e.preventDefault(); state.loaded.stock = true; loadStock(); });
+    document.querySelectorAll('.popular [data-ticker]').forEach((chip) => chip.addEventListener('click', () => {
+        $('ticker-input').value = chip.dataset.ticker;
+        state.loaded.stock = true;
+        loadStock();
+    }));
     $('question-form').addEventListener('submit', (e) => { e.preventDefault(); askStockQuestion(); });
     $('ask-reset').addEventListener('click', () => { resetChat(state.stock); $('question-input').focus(); });
 

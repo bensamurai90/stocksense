@@ -100,7 +100,7 @@ def _post(body: dict[str, Any]) -> dict[str, Any]:
     headers = {
         "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
-        "X-OpenRouter-Title": "StockSense",
+        "X-OpenRouter-Title": "SamjhoMarket",
     }
     if config.SITE_URL:
         headers["HTTP-Referer"] = config.SITE_URL
