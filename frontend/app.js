@@ -15,6 +15,8 @@ const LEGACY_HASHES = { overview: 'today', commodities: 'today', crisis: 'news' 
 const state = {
     period: '1mo',
     chat: [], // { question, answer, sources, used, model, error } for the current stock
+    marketChat: [], // same shape, for the floating market panel
+    marketAsking: false,
     chatTicker: null,
     asking: false,
     stock: null, // last successful /api/stock response
@@ -678,6 +680,108 @@ async function askStockQuestion(preset) {
     }
 }
 
+/* ------------------------------------------------- floating Ask AI panel */
+
+const MARKET_SUGGESTIONS = [
+    'Why did gold move today?',
+    'What do US markets mean for India today?',
+    'Is the rupee getting weaker?',
+    'Which headline matters most for me?',
+];
+
+function currentView() {
+    return VIEWS.find((v) => !$(`view-${v}`).hidden) || 'today';
+}
+
+/** Stocks tab with a stock loaded: jump to its Ask box. Anywhere else: open the market chat. */
+function onAskFab() {
+    if (currentView() === 'stock' && state.stock) {
+        document.querySelector('.ask').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $('question-input').focus({ preventScroll: true });
+        return;
+    }
+    openMarketPanel();
+}
+
+function openMarketPanel() {
+    $('ask-panel').hidden = false;
+    $('ask-fab').setAttribute('aria-expanded', 'true');
+    renderMarketChat();
+    $('market-input').focus();
+}
+
+function closeMarketPanel() {
+    $('ask-panel').hidden = true;
+    $('ask-fab').setAttribute('aria-expanded', 'false');
+    $('ask-fab').focus();
+}
+
+function renderMarketChat() {
+    const thread = $('market-thread');
+    const chat = state.marketChat;
+    thread.innerHTML = chat.map((turn, i) => {
+        let answer;
+        if (turn.pending) answer = '<p class="turn-status">Reading today\'s prices and headlines…</p>';
+        else if (turn.error) answer = `<p class="error-line">${escapeHTML(turn.error)}</p>`;
+        else {
+            answer = `<div class="reading" data-mturn="${i}"></div>
+                <ol class="sources" data-msources="${i}" hidden></ol>
+                <p class="turn-meta">Written by ${escapeHTML(turn.model)}; it can be wrong.</p>`;
+        }
+        return `<li class="turn"><p class="turn-q">${escapeHTML(turn.question)}</p><div class="turn-a">${answer}</div></li>`;
+    }).join('');
+    chat.forEach((turn, i) => {
+        if (turn.pending || turn.error) return;
+        renderMarkdown(thread.querySelector(`[data-mturn="${i}"]`), linkCitations(turn.answer, turn.sources));
+        renderSources(thread.querySelector(`[data-msources="${i}"]`), turn.sources);
+    });
+    const asked = new Set(chat.map((t) => t.question));
+    const chips = MARKET_SUGGESTIONS.filter((q) => !asked.has(q)).slice(0, chat.length ? 2 : 4);
+    $('market-chips').innerHTML = chips.map((q) => `<button type="button" class="chip">${escapeHTML(q)}</button>`).join('');
+    $('market-chips').querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => askMarketQuestion(chip.textContent)));
+    $('market-submit').disabled = state.marketAsking;
+}
+
+async function askMarketQuestion(preset) {
+    const input = $('market-input');
+    const question = (preset || input.value).trim();
+    if (question.length < 2 || state.marketAsking) return;
+    const history = state.marketChat
+        .filter((t) => !t.pending && !t.error)
+        .slice(-3)
+        .map((t) => ({ question: t.question, answer: t.answer }));
+    const turn = { question, pending: true };
+    state.marketChat.push(turn);
+    state.marketAsking = true;
+    input.value = '';
+    renderMarketChat();
+    $('market-thread').lastElementChild?.scrollIntoView({ block: 'nearest' });
+    try {
+        const result = await explain('/api/ai/ask-market', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question, history }),
+        });
+        Object.assign(turn, { pending: false, answer: result.text, sources: result.sources, model: result.model });
+    } catch (err) {
+        console.error('AI error (market question):', err);
+        Object.assign(turn, { pending: false, error: aiErrorMessage(err) });
+    } finally {
+        state.marketAsking = false;
+        renderMarketChat();
+        $('market-thread').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+}
+
+function setupAskFab() {
+    $('ask-fab').addEventListener('click', onAskFab);
+    $('ask-panel-close').addEventListener('click', closeMarketPanel);
+    $('market-form').addEventListener('submit', (e) => { e.preventDefault(); askMarketQuestion(); });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !$('ask-panel').hidden) closeMarketPanel();
+    });
+}
+
 /* ---------------------------------------------------------- autocomplete */
 
 function setupAutocomplete() {
@@ -779,6 +883,7 @@ function init() {
         loadStock();
     }));
     $('question-form').addEventListener('submit', (e) => { e.preventDefault(); askStockQuestion(); });
+    setupAskFab();
     $('ask-reset').addEventListener('click', () => { resetChat(state.stock); $('question-input').focus(); });
 
     setupAutocomplete();

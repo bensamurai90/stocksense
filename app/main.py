@@ -226,6 +226,26 @@ async def ask_about_stock(request: Request, ticker: Ticker, body: Question) -> d
     }
 
 
+class MarketQuestion(BaseModel):
+    question: str = Field(min_length=2, max_length=config.QUESTION_MAX_CHARS)
+    history: list[Turn] = Field(default_factory=list, max_length=6)
+
+
+@app.post("/api/ai/ask-market")
+async def ask_about_market(request: Request, body: MarketQuestion) -> dict[str, Any]:
+    """Answer a question about today's markets from the Today-tab data and the News-tab headlines."""
+    assets = await _macro_assets()
+    try:
+        headlines = await asyncio.to_thread(news.fetch_headlines)
+    except Exception:
+        log.warning("Headlines unavailable for a market question", exc_info=True)
+        headlines = []
+    history = [{"question": t.question.strip(), "answer": t.answer.strip()[:1500]} for t in body.history[-3:]]
+    prompt = prompts.market_question(assets, headlines, body.question.strip(), history)
+    result = await _explain(request, prompt, max_tokens=config.AI_ASK_MAX_TOKENS)
+    return {**result, "sources": _cited_sources(result["text"], headlines)}
+
+
 # Static frontend last, so /api routes take precedence. Resolved from this file,
 # so the app works no matter which directory uvicorn is started from.
 app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")

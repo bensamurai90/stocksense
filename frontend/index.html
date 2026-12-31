@@ -10,7 +10,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234F3FB8'/><path d='M7 21l6-6 4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
     <link rel="preload" href="fonts/anek-devanagari-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/tiro-devanagari-hindi-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261231-world2">
+    <link rel="stylesheet" href="styles.css?v=20261231-fab">
 
     <!-- Pinned versions with integrity hashes, so an upstream release can't silently change or break the page. -->
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
@@ -219,6 +219,33 @@
         </section>
     </main>
 
+    <button type="button" class="fab" id="ask-fab" aria-haspopup="dialog" aria-controls="ask-panel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+        <span>Ask AI</span>
+    </button>
+
+    <section class="ask-panel" id="ask-panel" role="dialog" aria-modal="false" aria-labelledby="ask-panel-title" hidden>
+        <div class="ask-panel-head">
+            <div>
+                <h2 class="sheet-title" id="ask-panel-title">Ask about today's markets</h2>
+                <p class="sheet-sub">Answers use today's prices on the Today tab and the headlines on the News tab.</p>
+            </div>
+            <button type="button" class="icon-btn" id="ask-panel-close" aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+        <div class="ask-panel-body">
+            <ol class="thread" id="market-thread" aria-live="polite"></ol>
+            <div class="chips" id="market-chips" role="group" aria-label="Suggested questions"></div>
+        </div>
+        <form id="market-form" class="ask-form">
+            <label for="market-input" class="sr-only">Your question about today's markets</label>
+            <input type="text" id="market-input" class="input" maxlength="500" autocomplete="off" placeholder="Ask about today's markets">
+            <button type="submit" class="btn" id="market-submit">Ask</button>
+        </form>
+        <p class="ask-foot">The AI can be wrong, and none of this is investment advice.</p>
+    </section>
+
     <footer class="footer">
         <div class="footer-inner">
             <div class="footer-brand">
@@ -229,7 +256,7 @@
         </div>
     </footer>
 
-    <script src="app.js?v=20261231-world2"></script>
+    <script src="app.js?v=20261231-fab"></script>
 </body>
 
 </html>
