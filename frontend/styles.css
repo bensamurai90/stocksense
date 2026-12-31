@@ -5,7 +5,7 @@
    Colour rules
    - Green and red only ever mean up and down.
    - Violet only ever marks something you can press.
-   - Everything else is indigo ink on cool lavender paper.
+   - Everything else is soft white ink on deep indigo night.
 
    Type
    - Anek Devanagari (variable width): interface and numbers. Prices are set
@@ -48,17 +48,19 @@
 
 /* ---- Tokens ------------------------------------------------------------- */
 :root {
-    --paper: #ECE9F3;   /* page: cool lavender, after the ₹100 note */
-    --sheet: #FBFAFD;   /* reading surfaces */
-    --ink: #1F1B3D;     /* text */
-    --slate: #5A5675;   /* secondary text */
-    --rule: #D6D1E3;    /* hairlines between things */
-    --edge: #7F7999;    /* borders of controls you can type into */
-    --violet: #4F3FB8;  /* things you can press */
-    --violet-soft: #E4E0F6;
-    --gain: #0B7353;
-    --loss: #B0362A;
-    --loss-tint: #F7E8E6;
+    color-scheme: dark;
+    --paper: #141625;   /* page: deep indigo night */
+    --sheet: #1C1F33;   /* reading surfaces, one step lighter */
+    --ink: #ECEBF7;     /* text */
+    --slate: #A3A6C4;   /* secondary text */
+    --rule: #2C3050;    /* hairlines between things */
+    --edge: #4C517A;    /* borders of controls you can type into */
+    --violet: #9C8CFF;  /* things you can press (text and icons) */
+    --violet-strong: #6C59EE; /* filled buttons, white text on top */
+    --violet-soft: #2A2950;
+    --gain: #3FD08F;
+    --loss: #FF7B70;
+    --loss-tint: #3A2128;
 
     --sans: 'Anek', system-ui, sans-serif;
     --serif: 'Tiro', Georgia, serif;
@@ -119,7 +121,7 @@ a { color: var(--violet); text-underline-offset: 0.18em; }
     display: flex; align-items: center; gap: 32px;
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
-.brand-mark { width: 30px; height: 30px; color: var(--violet); flex: none; }
+.brand-mark { width: 30px; height: 30px; color: var(--violet-strong); flex: none; }
 .wordmark {
     font-size: var(--t-md);
     font-weight: 700;
@@ -153,7 +155,7 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     border: 1px solid var(--rule);
     border-radius: var(--radius);
     padding: clamp(16px, 2.2vw, 24px);
-    box-shadow: 0 1px 2px rgba(31, 27, 61, 0.04), 0 8px 24px -16px rgba(31, 27, 61, 0.18);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 28px -18px rgba(0, 0, 0, 0.7);
 }
 .ai-pill {
     display: inline-block; vertical-align: 0.15em; margin-left: 6px;
@@ -222,7 +224,7 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 }
 .market:first-child { border-top: 0; padding-top: 4px; }
 .market { transition: background-color 120ms ease; }
-.market:hover { background: rgba(228, 224, 246, 0.45); }
+.market:hover { background: rgba(156, 140, 255, 0.06); }
 .market-name { font-weight: 600; }
 .market-unit { color: var(--slate); font-size: var(--t-sm); }
 .market-note { grid-column: 1 / -1; color: var(--slate); font-size: var(--t-sm); margin-top: -6px; line-height: 1.4; }
@@ -241,10 +243,10 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 .input:focus-visible { outline-offset: 0; border-color: var(--violet); }
 .btn {
     height: 44px; padding: 0 18px; border-radius: var(--radius-sm);
-    border: 1px solid var(--violet); background: var(--violet); color: #fff;
+    border: 1px solid var(--violet-strong); background: var(--violet-strong); color: #fff;
     font-weight: 600; cursor: pointer; white-space: nowrap;
 }
-.btn:hover { background: #4233A3; }
+.btn:hover { background: #5A47DD; }
 .btn-quiet { background: transparent; color: var(--violet); }
 .btn-quiet:hover { background: var(--violet-soft); }
 
@@ -254,12 +256,12 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     padding: 6px 14px; border-radius: 999px; color: var(--slate); font-weight: 500; font-size: 0.9375rem;
 }
 .segmented button:hover { color: var(--violet); }
-.segmented button[aria-pressed='true'] { background: var(--violet); color: #fff; font-weight: 600; }
+.segmented button[aria-pressed='true'] { background: var(--violet-strong); color: #fff; font-weight: 600; }
 
 .suggestions {
     position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0;
     background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-sm);
-    box-shadow: 0 12px 32px -12px rgba(31, 27, 61, 0.35);
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.75);
     max-height: 300px; overflow-y: auto; padding: 4px;
 }
 .suggestion { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: baseline; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
@@ -291,7 +293,7 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 /* 52-week range: the "where does it sit" ruler */
 .range { margin-top: 4px; }
 .range-track { position: relative; height: 6px; border-radius: 3px; background: var(--rule); margin: 22px 0 10px; }
-.range-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(31, 27, 61, 0.22); }
+.range-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(236, 235, 247, 0.22); }
 .range-dot {
     position: absolute; top: 50%; width: 18px; height: 18px; margin-left: -9px; margin-top: -9px;
     border-radius: 50%; background: var(--ink); border: 3px solid var(--sheet); box-shadow: 0 0 0 1px var(--ink);

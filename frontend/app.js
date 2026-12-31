@@ -7,7 +7,7 @@
  *   model through OpenRouter. The API key never reaches the browser.
  * ========================================================================= */
 
-const COLORS = { ink: '#1F1B3D', slate: '#5A5675', rule: '#D6D1E3', gain: '#0B7353', loss: '#B0362A' };
+const COLORS = { ink: '#ECEBF7', slate: '#A3A6C4', rule: '#2C3050', label: '#2C3050', gain: '#3FD08F', loss: '#FF7B70' };
 
 const VIEWS = ['today', 'stock', 'news'];
 const LEGACY_HASHES = { overview: 'today', commodities: 'today', crisis: 'news' };
@@ -368,18 +368,18 @@ function drawChart(data, up) {
     el.innerHTML = '';
     const points = data.chart.filter((p) => p.value !== null);
     const line = up === false ? COLORS.loss : COLORS.gain;
-    const tint = up === false ? '176, 54, 42' : '11, 115, 83';
+    const tint = up === false ? '255, 123, 112' : '63, 208, 143';
 
     state.chart = LightweightCharts.createChart(el, {
         width: el.clientWidth,
         height: el.clientHeight || 340,
         layout: { background: { type: 'solid', color: 'transparent' }, textColor: COLORS.slate, fontFamily: 'Anek, system-ui, sans-serif', fontSize: 12 },
-        grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(214, 209, 227, 0.7)' } },
+        grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255, 255, 255, 0.06)' } },
         rightPriceScale: { borderVisible: false },
         timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
         crosshair: {
-            vertLine: { color: COLORS.slate, labelBackgroundColor: COLORS.ink, style: 3 },
-            horzLine: { color: COLORS.slate, labelBackgroundColor: COLORS.ink, style: 3 },
+            vertLine: { color: COLORS.slate, labelBackgroundColor: COLORS.label, style: 3 },
+            horzLine: { color: COLORS.slate, labelBackgroundColor: COLORS.label, style: 3 },
         },
         localization: { priceFormatter: (p) => money(p, data) },
         handleScroll: false,
@@ -388,7 +388,7 @@ function drawChart(data, up) {
     state.series = state.chart.addAreaSeries({
         lineColor: line,
         lineWidth: 2,
-        topColor: `rgba(${tint}, 0.18)`,
+        topColor: `rgba(${tint}, 0.22)`,
         bottomColor: `rgba(${tint}, 0.01)`,
         priceLineVisible: false,
         lastValueVisible: true,
