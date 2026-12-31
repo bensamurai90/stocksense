@@ -227,6 +227,8 @@ def macro_context(assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {
                 "label": a["label"],
                 "key": a["key"],
+                "group": a.get("group", "india"),
+                "as_of": a.get("as_of"),
                 "today": today,
                 "typical": typical,
                 "size": size_of_move(today, typical),
@@ -250,12 +252,20 @@ MACRO_MEANINGS = """What each market means for an ordinary person in India (gene
 - Nifty 50: the 50 biggest Indian companies; it moves the value of most equity mutual funds and SIPs.
 - USD/INR: rupees per dollar. Up means a weaker rupee: imported goods, foreign travel and studying abroad cost more; exporters and families receiving money from abroad gain.
 - Gold and silver: a weaker rupee makes them dearer in India even if the world price is flat. Indian jewellery prices also include import duty and GST.
-- Brent crude: India imports most of its oil, so over time a higher price can feed into petrol, diesel, transport and everyday prices."""
+- Brent crude: India imports most of its oil, so over time a higher price can feed into petrol, diesel, transport and everyday prices.
+- S&P 500: the 500 largest US companies; Indian traders watch it as a mood signal, and many Indians own it through international funds.
+- Nasdaq-100: the 100 largest non-financial companies on the Nasdaq, dominated by US tech; big moves often colour the next session for Indian IT stocks, whose clients are largely in the US.
+
+Timing: US markets close at about 1:30-2:30 AM India time. If a US close date is earlier than the Nifty's, that US move happened before India's session and could have been a cue for it. If the dates are the same, the US move came after India closed and can only matter for India's next session. Never say a US move caused an Indian move unless the dates allow it, and even then call it a possible influence."""
 
 
 def macro_summary(assets: list[dict[str, Any]]) -> str:
     rows = []
+    groups_seen: set[str] = set()
     for c in macro_context(assets):
+        if c["group"] not in groups_seen:
+            groups_seen.add(c["group"])
+            rows.append("India and commodities:" if c["group"] == "india" else "World markets (US):")
         parts = [
             f"today {_pct(c['today'])} ({c['size']})",
             f"typical daily move this past month {_fmt(c['typical'], suffix='%')}",
@@ -265,7 +275,8 @@ def macro_summary(assets: list[dict[str, Any]]) -> str:
             parts.append(f"in rupee terms today {_pct(c['rupee_terms'])}")
         if c["key"] == "usdinr":
             parts.append(rupee_direction(c["today"]))
-        rows.append(f"- {c['label']}: " + "; ".join(parts))
+        closed = f" (latest close {c['as_of']})" if c["as_of"] else ""
+        rows.append(f"- {c['label']}{closed}: " + "; ".join(parts))
     data = "\n".join(rows)
     return f"""The reader can already see today's prices and % changes on the page. Your job is to say what they mean, not to repeat them.
 

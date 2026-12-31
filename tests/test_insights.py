@@ -118,7 +118,15 @@ def test_missing_fundamentals_framed_as_tool_limit():
 class TestMacroPrompt:
     @staticmethod
     def asset(key, label, change, spark):
-        return {"key": key, "label": label, "price": 1.0, "change_pct": change, "spark": spark, "prefix": "", "unit": ""}
+        return {
+            "key": key,
+            "label": label,
+            "price": 1.0,
+            "change_pct": change,
+            "spark": spark,
+            "prefix": "",
+            "unit": "",
+        }
 
     def test_size_of_move(self):
         from app.prompts import size_of_move
@@ -173,3 +181,18 @@ def test_rupee_direction_words():
     assert rupee_direction(0.03) == "the rupee was roughly unchanged"
     assert rupee_direction(0.25) == "the rupee was weaker"
     assert rupee_direction(-0.25) == "the rupee was stronger"
+
+
+def test_macro_prompt_groups_world_markets_with_dates_and_timing_rule():
+    from app import market
+    from app.prompts import macro_summary
+
+    q = {
+        "nifty": {"price": 25000.0, "change_pct": 0.5, "as_of": "2026-12-31", "spark": [1, 2, 3, 4, 5, 6]},
+        "nasdaq100": {"price": 25500.0, "change_pct": -1.1, "as_of": "2026-12-30", "spark": [1, 2, 3, 4, 5, 6]},
+    }
+    p = macro_summary(market.build_macro_assets(q))
+    assert p.index("India and commodities:") < p.index("World markets (US):")
+    assert "Nasdaq-100 (latest close 2026-12-30)" in p
+    assert "Nifty 50 (latest close 2026-12-31)" in p
+    assert "Never say a US move caused an Indian move unless the dates allow it" in p

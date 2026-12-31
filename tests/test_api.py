@@ -62,11 +62,12 @@ class TestStockEndpoint:
 
 class TestCommoditiesEndpoint:
     def test_shape(self, client, fake_market):
-        for ticker in ("^NSEI", "USDINR=X", "GC=F", "SI=F", "BZ=F"):
+        for ticker in ("^NSEI", "USDINR=X", "GC=F", "SI=F", "BZ=F", "^GSPC", "^NDX"):
             fake_market.histories[(ticker, "1mo")] = make_history([100, 101])
         body = client.get("/api/commodities").json()
         keys = [a["key"] for a in body["assets"]]
-        assert keys == ["nifty", "usdinr", "gold", "silver", "brent"]
+        assert keys == ["nifty", "usdinr", "gold", "silver", "brent", "sp500", "nasdaq100"]
+        assert [a["group"] for a in body["assets"]].count("world") == 2
         assert all(a["change_basis"] for a in body["assets"])
         assert "import duty" in next(a for a in body["assets"] if a["key"] == "gold")["note"]
 

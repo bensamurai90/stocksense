@@ -247,7 +247,13 @@ MACRO_TICKERS: dict[str, tuple[str, str]] = {
     "gold": ("Gold", "GC=F"),
     "silver": ("Silver", "SI=F"),
     "brent": ("Brent crude", "BZ=F"),
+    # World markets. They close at about 1:30-2:30 AM IST, so their latest close is
+    # usually from the night before India's latest close; each row carries its own date.
+    "sp500": ("S&P 500", "^GSPC"),
+    "nasdaq100": ("Nasdaq-100", "^NDX"),
 }
+
+WORLD_KEYS = ("sp500", "nasdaq100")
 
 INTL_PRICE_NOTE = (
     "International futures price converted to rupees. Indian market prices are higher "
@@ -328,9 +334,21 @@ def build_macro_assets(quotes: dict[str, dict[str, Any]]) -> list[dict[str, Any]
             "change_pct": q("brent")["change_pct"],
             "note": None,
         },
+        *(
+            {
+                "key": k,
+                "unit": "points",
+                "prefix": "",
+                "price": q(k)["price"],
+                "change_pct": q(k)["change_pct"],
+                "note": None,
+            }
+            for k in WORLD_KEYS
+        ),
     ]
     for a in assets:
         a["label"] = MACRO_TICKERS[a["key"]][0]
+        a["group"] = "world" if a["key"] in WORLD_KEYS else "india"
         a["as_of"] = q(a["key"])["as_of"]
         # Sparkline: shape of the last month. Gold/silver use the USD price, which is
         # the series the 1-day change refers to as well.

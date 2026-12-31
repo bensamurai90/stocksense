@@ -150,3 +150,19 @@ def test_fetch_quote_includes_sparkline_without_nans(fake_market):
     assets = {a["key"]: a for a in market.build_macro_assets({"brent": q})}
     assert assets["brent"]["spark"] == [70, 72, 71]
     assert assets["gold"]["spark"] == []
+
+
+def test_world_markets_are_points_with_their_own_dates():
+    q = {
+        "nifty": {"price": 25000.0, "change_pct": 0.5, "as_of": "2026-12-31"},
+        "sp500": {"price": 6900.0, "change_pct": -0.4, "as_of": "2026-12-30"},
+        "nasdaq100": {"price": 25500.0, "change_pct": -1.1, "as_of": "2026-12-30"},
+    }
+    a = {x["key"]: x for x in market.build_macro_assets(q)}
+    assert market.MACRO_TICKERS["sp500"][1] == "^GSPC" and market.MACRO_TICKERS["nasdaq100"][1] == "^NDX"
+    assert a["sp500"]["group"] == a["nasdaq100"]["group"] == "world"
+    assert a["nifty"]["group"] == a["gold"]["group"] == "india"
+    assert a["sp500"]["prefix"] == "" and a["sp500"]["unit"] == "points"
+    assert a["nasdaq100"]["as_of"] == "2026-12-30" and a["nifty"]["as_of"] == "2026-12-31"
+    keys = [x["key"] for x in market.build_macro_assets(q)]
+    assert keys[-2:] == ["sp500", "nasdaq100"]  # world rows come after India's

@@ -40,6 +40,7 @@ if re.fullmatch(r"https://[A-Za-z0-9.-]+", config.REDIRECT_TO):
             target += "?" + request.url.query
         return RedirectResponse(target, status_code=301)
 
+
 UPSTREAM_ERROR = "Market data provider is unavailable right now. Please try again shortly."
 
 Period = Annotated[str, Query(pattern="^(" + "|".join(config.ALLOWED_PERIODS) + ")$")]

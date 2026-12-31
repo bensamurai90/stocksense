@@ -241,7 +241,26 @@ const UNIT_LABELS = {
     gold: 'Per 10 g, international price*',
     silver: 'Per 1 kg, international price*',
     brent: 'Per barrel',
+    sp500: '500 largest US companies',
+    nasdaq100: 'US tech-heavy index',
 };
+
+const PRICE_NOTE = '<li class="market-note">*Converted from international futures prices. Indian prices are higher because they include import duty and GST. The change shown is for the dollar price.</li>';
+
+function marketRow(a) {
+    const unit = UNIT_LABELS[a.key] || a.unit;
+    const when = a.group === 'world' && a.as_of ? ` · US close, ${formatDay(a.as_of)}` : '';
+    return `
+            <li class="market">
+                <div>
+                    <div class="market-name">${escapeHTML(a.label)}</div>
+                    <div class="market-unit">${escapeHTML(unit + when)}</div>
+                </div>
+                ${sparkline(a.spark)}
+                <div class="market-price num">${a.price === null ? '<span class="muted">Unavailable</span>' : `${escapeHTML(a.prefix)}${formatNumber(a.price, { currency: a.prefix })}`}</div>
+                <div class="market-change num ${directionClass(a.change_pct)}">${signedPct(a.change_pct)}</div>
+            </li>`;
+}
 
 async function loadToday() {
     state.loaded.today = true;
@@ -254,17 +273,10 @@ async function loadToday() {
         $('today-dateline').textContent = asOf ? `Close of ${formatDay(asOf, true)}` : 'Latest close';
         $('today-heading').innerHTML = marketSentence(byKey);
 
-        list.innerHTML = data.assets.map((a) => `
-            <li class="market">
-                <div>
-                    <div class="market-name">${escapeHTML(a.label)}</div>
-                    <div class="market-unit">${escapeHTML(UNIT_LABELS[a.key] || a.unit)}</div>
-                </div>
-                ${sparkline(a.spark)}
-                <div class="market-price num">${a.price === null ? '<span class="muted">Unavailable</span>' : `${escapeHTML(a.prefix)}${formatNumber(a.price, { currency: a.prefix })}`}</div>
-                <div class="market-change num ${directionClass(a.change_pct)}">${signedPct(a.change_pct)}</div>
-            </li>`).join('')
-            + `<li class="market-note">*Converted from international futures prices. Indian prices are higher because they include import duty and GST. The change shown is for the dollar price.</li>`;
+        const home = data.assets.filter((a) => a.group !== 'world');
+        const world = data.assets.filter((a) => a.group === 'world');
+        list.innerHTML = home.map(marketRow).join('') + PRICE_NOTE
+            + (world.length ? '<li class="market-group">World markets</li>' + world.map(marketRow).join('') : '');
 
         setLink('today-source', data.source);
 
