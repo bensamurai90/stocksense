@@ -237,6 +237,15 @@ def macro_context(assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def rupee_direction(usdinr_change: float | None) -> str:
+    """Plain words for the rupee, so the model never calls a flat day "weaker"."""
+    if usdinr_change is None:
+        return "rupee: direction unknown"
+    if abs(usdinr_change) < 0.1:
+        return "the rupee was roughly unchanged"
+    return "the rupee was weaker" if usdinr_change > 0 else "the rupee was stronger"
+
+
 MACRO_MEANINGS = """What each market means for an ordinary person in India (general relationships, not facts about today):
 - Nifty 50: the 50 biggest Indian companies; it moves the value of most equity mutual funds and SIPs.
 - USD/INR: rupees per dollar. Up means a weaker rupee: imported goods, foreign travel and studying abroad cost more; exporters and families receiving money from abroad gain.
@@ -254,6 +263,8 @@ def macro_summary(assets: list[dict[str, Any]]) -> str:
         ]
         if c["rupee_terms"] is not None:
             parts.append(f"in rupee terms today {_pct(c['rupee_terms'])}")
+        if c["key"] == "usdinr":
+            parts.append(rupee_direction(c["today"]))
         rows.append(f"- {c['label']}: " + "; ".join(parts))
     data = "\n".join(rows)
     return f"""The reader can already see today's prices and % changes on the page. Your job is to say what they mean, not to repeat them.
@@ -267,12 +278,13 @@ Write exactly this, in Markdown:
 
 **The main story:** one or two sentences on the single most notable thing today. Pick it by the size labels above, not by the biggest raw %. If two moves are connected (for example a weaker rupee and dearer oil), say how.
 
-**What it means for you:** two or three short bullet points with concrete everyday effects, only for markets that moved more than usual or that matter most today. Use "usually" or "can" for general relationships.
+**What it means for you:** one to three short bullet points with concrete everyday effects. Only cover markets labelled "bigger than usual" or "unusually large", or with a large change over the past month. Fewer bullets is better than filler. Use "usually" or "can" for general relationships.
 
 **How big is this?:** one sentence saying whether today was calm, ordinary or unusual, using the size labels.
 
 Style:
 - Do not state prices or index levels. Mention a % only when it is needed to make the point, and never list every market.
+- Describe the rupee only as the data above describes it. If it says the rupee was roughly unchanged, do not call it weaker or stronger.
 - Under 120 words before the closing line. Short sentences, no jargon.
 
 {GROUNDING_RULES}"""

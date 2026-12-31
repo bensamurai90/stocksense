@@ -165,3 +165,11 @@ class TestMacroPrompt:
         assert "Do not state prices" in p
         assert "**The main story:**" in p and "**What it means for you:**" in p and "**How big is this?:**" in p
         assert "typical daily move" in p and "Not investment advice." in p
+
+
+def test_rupee_direction_words():
+    from app.prompts import rupee_direction
+
+    assert rupee_direction(0.03) == "the rupee was roughly unchanged"
+    assert rupee_direction(0.25) == "the rupee was weaker"
+    assert rupee_direction(-0.25) == "the rupee was stronger"
