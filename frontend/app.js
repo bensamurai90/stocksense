@@ -754,10 +754,10 @@ function renderCompare(data) {
 
     const win = $('cmp-window');
     win.classList.toggle('warn', Boolean(w.short_history));
-    win.textContent = w.short_history
+    const when = w.short_history
         ? `Both measured from ${formatDay(w.start)}, when the newer stock's trading history starts. That is shorter than the ${data.period_label} you picked.`
-        : `Both measured over the same dates: ${formatDay(w.start)} to ${formatDay(w.end)}.`
-        + (data.same_currency ? '' : ' Prices are in different currencies, so compare the % figures.');
+        : `Both measured over the same dates: ${formatDay(w.start)} to ${formatDay(w.end)}.`;
+    win.textContent = when + (data.same_currency ? '' : ' Prices are in different currencies, so compare the % figures.');
 
     renderCompareChart(data);
     renderCompareTable(a, b);
