@@ -43,6 +43,11 @@ CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
+# Set only on the old deployment (stocksense-uc0h.onrender.com) so every visit there is sent
+# permanently to the new address. Must be an https:// origin with no path, e.g.
+# https://samjhomarket.onrender.com. Empty (the default) means no redirect.
+REDIRECT_TO = os.getenv("REDIRECT_TO", "").strip().rstrip("/")
+
 # ---- AI explanations (OpenRouter) ---------------------------------------
 # The key is read from the environment only. Never commit it: set it in your
 # host's dashboard (Render: Environment) or a local, git-ignored .env file.

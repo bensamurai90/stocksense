@@ -2,7 +2,7 @@
 # Python version comes from .python-version (3.13, the version CI tests).
 services:
   - type: web
-    name: stocksense
+    name: samjhomarket
     runtime: python
     plan: free
     region: singapore        # closest Render region to India

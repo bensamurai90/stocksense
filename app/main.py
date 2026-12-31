@@ -9,6 +9,7 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -26,6 +27,18 @@ if config.CORS_ORIGINS:
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
+
+if re.fullmatch(r"https://[A-Za-z0-9.-]+", config.REDIRECT_TO):
+
+    @app.middleware("http")
+    async def redirect_to_new_address(request: Request, call_next):
+        # Health checks still answer here so Render keeps the old service up for the redirect.
+        if request.url.path == "/api/health":
+            return await call_next(request)
+        target = config.REDIRECT_TO + request.url.path
+        if request.url.query:
+            target += "?" + request.url.query
+        return RedirectResponse(target, status_code=301)
 
 UPSTREAM_ERROR = "Market data provider is unavailable right now. Please try again shortly."
 

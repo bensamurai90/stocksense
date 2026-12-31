@@ -207,3 +207,31 @@ class TestSearch:
         market.search_symbols.cache_clear()
         monkeypatch.setattr(market.urllib.request, "urlopen", lambda req, timeout: Resp())
         assert market.search_symbols("tcs") == [{"symbol": "TCS.NS", "name": "Tata Consultancy", "exchange": "NSE"}]
+
+
+def test_redirect_to_new_address(monkeypatch):
+    import importlib
+
+    from fastapi.testclient import TestClient
+
+    import app.config as cfg
+    import app.main as main_mod
+
+    monkeypatch.setenv("REDIRECT_TO", "https://samjhomarket.onrender.com/")
+    importlib.reload(cfg)
+    importlib.reload(main_mod)
+    try:
+        c = TestClient(main_mod.app, follow_redirects=False)
+        res = c.get("/?v=2")
+        assert res.status_code == 301
+        assert res.headers["location"] == "https://samjhomarket.onrender.com/?v=2"
+        assert c.get("/api/stock/TCS").headers["location"] == "https://samjhomarket.onrender.com/api/stock/TCS"
+        assert c.get("/api/health").json() == {"status": "ok"}
+    finally:
+        monkeypatch.delenv("REDIRECT_TO")
+        importlib.reload(cfg)
+        importlib.reload(main_mod)
+
+
+def test_no_redirect_by_default(client):
+    assert client.get("/", follow_redirects=False).status_code == 200
