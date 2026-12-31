@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 import logging
 import math
+import threading
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -121,15 +123,35 @@ def year_range(hist_1y: pd.DataFrame | None) -> tuple[float | None, float | None
 # ---------------------------------------------------------------------------
 
 
+# yfinance keeps a small SQLite cache and Yahoo throttles bursts. Seven-plus parallel
+# fetches on a cold start produced "database is locked" and HTTP 429s, so calls to
+# Yahoo share a few slots and a brief error gets one retry.
+YAHOO_SLOTS = threading.BoundedSemaphore(3)
+TRANSIENT_ERRORS = ("database is locked", "too many requests", "429", "rate limit")
+
+
+def yahoo_call(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    for attempt in (1, 2):
+        with YAHOO_SLOTS:
+            try:
+                return fn(*args, **kwargs)
+            except Exception as err:
+                if attempt == 2 or not any(t in str(err).lower() for t in TRANSIENT_ERRORS):
+                    raise
+                log.info("Yahoo call hit a transient error (%s); retrying once", err)
+        time.sleep(0.8)
+    raise AssertionError("unreachable")
+
+
 @ttl_cache(config.CACHE_TTL_HISTORY)
 def fetch_history(ticker: str, period: str) -> pd.DataFrame:
-    return yf.Ticker(ticker).history(period=period)
+    return yahoo_call(lambda: yf.Ticker(ticker).history(period=period))
 
 
 @ttl_cache(config.CACHE_TTL_HISTORY)
 def fetch_currency(ticker: str) -> str | None:
     try:
-        return yf.Ticker(ticker).fast_info.currency
+        return yahoo_call(lambda: yf.Ticker(ticker).fast_info.currency)
     except Exception:  # yfinance raises a variety of errors for odd tickers
         log.info("Could not read currency for %s", ticker, exc_info=True)
         return None

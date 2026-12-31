@@ -241,15 +241,17 @@ const UNIT_LABELS = {
     gold: 'Per 10 g, international price*',
     silver: 'Per 1 kg, international price*',
     brent: 'Per barrel',
-    sp500: '500 largest US companies',
-    nasdaq100: 'US tech-heavy index',
+    sp500: 'US close',
+    nasdaq100: 'US close',
 };
 
 const PRICE_NOTE = '<li class="market-note">*Converted from international futures prices. Indian prices are higher because they include import duty and GST. The change shown is for the dollar price.</li>';
 
 function marketRow(a) {
     const unit = UNIT_LABELS[a.key] || a.unit;
-    const when = a.group === 'world' && a.as_of ? ` · US close, ${formatDay(a.as_of)}` : '';
+    const when = a.group === 'world' && a.as_of
+        ? `, ${parseDay(a.as_of).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+        : '';
     return `
             <li class="market">
                 <div>
@@ -276,7 +278,7 @@ async function loadToday() {
         const home = data.assets.filter((a) => a.group !== 'world');
         const world = data.assets.filter((a) => a.group === 'world');
         list.innerHTML = home.map(marketRow).join('') + PRICE_NOTE
-            + (world.length ? '<li class="market-group">World markets</li>' + world.map(marketRow).join('') : '');
+            + (world.length ? '<li class="market-group">World markets<span>S&amp;P 500: the 500 largest US companies. Nasdaq-100: big US tech.</span></li>' + world.map(marketRow).join('') : '');
 
         setLink('today-source', data.source);
 

@@ -231,6 +231,10 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule);
     color: var(--slate); font-size: var(--t-sm); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
 }
+.market-group span {
+    display: block; margin-top: 4px;
+    font-weight: 400; letter-spacing: 0; text-transform: none;
+}
 .market-group + .market { border-top: 0; }
 .market-note { grid-column: 1 / -1; color: var(--slate); font-size: var(--t-sm); margin-top: -6px; line-height: 1.4; }
 .market-price { text-align: right; font-size: var(--t-md); font-weight: 600; }

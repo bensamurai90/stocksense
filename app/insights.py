@@ -156,7 +156,7 @@ def pick_fundamentals(info: dict[str, Any]) -> dict[str, Any]:
 @ttl_cache(config.CACHE_TTL_HISTORY)
 def fetch_name(ticker: str) -> dict[str, Any]:
     try:
-        meta = yf.Ticker(ticker).history_metadata or {}
+        meta = market.yahoo_call(lambda: yf.Ticker(ticker).history_metadata) or {}
     except Exception:
         log.info("No metadata for %s", ticker, exc_info=True)
         return {}
@@ -173,7 +173,7 @@ def fetch_fundamentals(ticker: str) -> dict[str, Any]:
     Failures are cached as {} for an hour so a refusal doesn't slow every request.
     """
     try:
-        return pick_fundamentals(yf.Ticker(ticker).get_info() or {})
+        return pick_fundamentals(market.yahoo_call(lambda: yf.Ticker(ticker).get_info()) or {})
     except Exception as err:
         log.info("Fundamentals unavailable for %s: %s", ticker, err)
         return {}

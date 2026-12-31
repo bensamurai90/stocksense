@@ -166,3 +166,29 @@ def test_world_markets_are_points_with_their_own_dates():
     assert a["nasdaq100"]["as_of"] == "2026-12-30" and a["nifty"]["as_of"] == "2026-12-31"
     keys = [x["key"] for x in market.build_macro_assets(q)]
     assert keys[-2:] == ["sp500", "nasdaq100"]  # world rows come after India's
+
+
+def test_yahoo_call_retries_once_on_transient_errors(monkeypatch):
+    monkeypatch.setattr(market.time, "sleep", lambda s: None)
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("database is locked")
+        return "ok"
+
+    assert market.yahoo_call(flaky) == "ok" and len(calls) == 2
+
+
+def test_yahoo_call_does_not_retry_real_errors(monkeypatch):
+    monkeypatch.setattr(market.time, "sleep", lambda s: None)
+    calls = []
+
+    def broken():
+        calls.append(1)
+        raise ValueError("no such ticker")
+
+    with pytest.raises(ValueError):
+        market.yahoo_call(broken)
+    assert len(calls) == 1
