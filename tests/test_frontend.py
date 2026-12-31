@@ -17,7 +17,7 @@ IDS = set(re.findall(r'\bid="([^"]+)"', HTML))
 def test_every_view_has_a_section_and_a_tab():
     views = re.search(r"const VIEWS = \[([^\]]+)\]", JS).group(1)
     for view in re.findall(r"'([a-z]+)'", views):
-        assert f"view-{view}" in IDS, f"index.html is missing <section id=\"view-{view}\">"
+        assert f"view-{view}" in IDS, f'index.html is missing <section id="view-{view}">'
         assert f'data-view="{view}"' in HTML, f"index.html is missing the {view} tab button"
 
 
