@@ -17,6 +17,7 @@ const state = {
     chat: [], // { question, answer, sources, used, model, error } for the current stock
     marketChat: [], // same shape, for the floating market panel
     marketAsking: false,
+    marketChatId: 0, // bumps when the chat is cleared, so late answers are ignored
     chatTicker: null,
     asking: false,
     stock: null, // last successful /api/stock response
@@ -710,10 +711,32 @@ function openMarketPanel() {
     $('market-input').focus();
 }
 
-function closeMarketPanel() {
+function hideMarketPanel() {
     $('ask-panel').hidden = true;
     $('ask-fab').setAttribute('aria-expanded', 'false');
+    updateFabLabel();
     $('ask-fab').focus();
+}
+
+/** Minimise: hide the panel, keep the conversation. */
+function minimiseMarketPanel() {
+    hideMarketPanel();
+}
+
+/** Close: hide the panel and start fresh next time. An answer still on its way is dropped. */
+function closeMarketPanel() {
+    state.marketChat = [];
+    state.marketAsking = false;
+    state.marketChatId += 1;
+    $('market-input').value = '';
+    renderMarketChat();
+    hideMarketPanel();
+}
+
+function updateFabLabel() {
+    const kept = state.marketChat.length > 0;
+    $('ask-fab-label').textContent = kept ? 'Continue chat' : 'Ask AI';
+    $('ask-fab').classList.toggle('has-chat', kept);
 }
 
 function renderMarketChat() {
@@ -756,6 +779,7 @@ async function askMarketQuestion(preset) {
     input.value = '';
     renderMarketChat();
     $('market-thread').lastElementChild?.scrollIntoView({ block: 'nearest' });
+    const chatId = state.marketChatId;
     try {
         const result = await explain('/api/ai/ask-market', {
             method: 'POST',
@@ -767,18 +791,21 @@ async function askMarketQuestion(preset) {
         console.error('AI error (market question):', err);
         Object.assign(turn, { pending: false, error: aiErrorMessage(err) });
     } finally {
-        state.marketAsking = false;
-        renderMarketChat();
-        $('market-thread').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (chatId === state.marketChatId) { // the chat wasn't closed while we waited
+            state.marketAsking = false;
+            renderMarketChat();
+            $('market-thread').lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
     }
 }
 
 function setupAskFab() {
     $('ask-fab').addEventListener('click', onAskFab);
     $('ask-panel-close').addEventListener('click', closeMarketPanel);
+    $('ask-panel-min').addEventListener('click', minimiseMarketPanel);
     $('market-form').addEventListener('submit', (e) => { e.preventDefault(); askMarketQuestion(); });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !$('ask-panel').hidden) closeMarketPanel();
+        if (e.key === 'Escape' && !$('ask-panel').hidden) minimiseMarketPanel(); // never wipes a chat by accident
     });
 }
 

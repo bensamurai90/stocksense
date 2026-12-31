@@ -430,6 +430,11 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 .ask-panel .turn-a { padding-left: 12px; }
 .ask-panel .ask-form .input, .ask-panel .ask-form .btn { height: 44px; }
 .ask-panel .ask-foot { margin: 0; }
+.ask-panel-actions { display: flex; gap: 6px; flex: none; }
+.fab.has-chat::after {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 2px var(--violet-strong); margin-left: 2px;
+}
 .icon-btn {
     flex: none; width: 34px; height: 34px; display: grid; place-items: center;
     border: 1px solid var(--rule); border-radius: 50%; background: transparent; color: var(--slate); cursor: pointer;
