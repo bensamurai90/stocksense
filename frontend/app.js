@@ -748,8 +748,7 @@ function renderMarketChat() {
         else if (turn.error) answer = `<p class="error-line">${escapeHTML(turn.error)}</p>`;
         else {
             answer = `<div class="reading" data-mturn="${i}"></div>
-                <ol class="sources" data-msources="${i}" hidden></ol>
-                <p class="turn-meta">Written by ${escapeHTML(turn.model)}; it can be wrong.</p>`;
+                <ol class="sources" data-msources="${i}" hidden></ol>`;
         }
         return `<li class="turn"><p class="turn-q">${escapeHTML(turn.question)}</p><div class="turn-a">${answer}</div></li>`;
     }).join('');
