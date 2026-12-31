@@ -113,3 +113,55 @@ def test_missing_fundamentals_framed_as_tool_limit():
     q = prompts.stock_question(snap, {}, "What should I watch?")
     assert "a data-access limit of SamjhoMarket, not a fact about the company" in q
     assert "never present it as a risk" in q
+
+
+class TestMacroPrompt:
+    @staticmethod
+    def asset(key, label, change, spark):
+        return {"key": key, "label": label, "price": 1.0, "change_pct": change, "spark": spark, "prefix": "", "unit": ""}
+
+    def test_size_of_move(self):
+        from app.prompts import size_of_move
+
+        assert size_of_move(0.1, 1.0) == "a quieter day than usual"
+        assert size_of_move(-1.0, 1.0) == "a normal-sized move"
+        assert size_of_move(2.0, 1.0) == "bigger than usual"
+        assert size_of_move(-3.0, 1.0) == "unusually large"
+        assert size_of_move(None, 1.0).startswith("can't tell")
+        assert size_of_move(1.0, None).startswith("can't tell")
+
+    def test_context_typical_move_month_change_and_rupee_terms(self):
+        from app.prompts import macro_context
+
+        flat = [100, 101, 100, 101, 100, 101]  # ~1% a day
+        ctx = {
+            c["key"]: c
+            for c in macro_context(
+                [
+                    self.asset("usdinr", "USD/INR", 1.0, flat),
+                    self.asset("gold", "Gold", 2.0, flat),
+                ]
+            )
+        }
+        assert round(ctx["gold"]["typical"], 1) == 1.0
+        assert round(ctx["gold"]["month"], 2) == 1.0
+        assert round(ctx["gold"]["rupee_terms"], 2) == 3.02  # (1.02 * 1.01 - 1)
+        assert ctx["usdinr"]["rupee_terms"] is None
+        assert ctx["gold"]["size"] == "bigger than usual"
+
+    def test_short_history_is_not_judged(self):
+        from app.prompts import macro_context
+
+        (c,) = macro_context([self.asset("nifty", "Nifty 50", 0.5, [100, 100.5])])
+        assert c["typical"] is None and c["size"].startswith("can't tell")
+
+    def test_prompt_hides_price_levels_and_asks_for_meaning(self):
+        from app.prompts import macro_summary
+
+        a = self.asset("nifty", "Nifty 50", 0.31, [25000, 25100, 24950, 25050, 25120, 25156])
+        a["price"] = 25156.35
+        p = macro_summary([a])
+        assert "25,156" not in p and "25156" not in p
+        assert "Do not state prices" in p
+        assert "**The main story:**" in p and "**What it means for you:**" in p and "**How big is this?:**" in p
+        assert "typical daily move" in p and "Not investment advice." in p

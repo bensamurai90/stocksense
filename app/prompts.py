@@ -185,18 +185,95 @@ If the question isn't about this stock, its price, business or the market around
 {GROUNDING_RULES}"""
 
 
-def macro_summary(assets: list[dict[str, Any]]) -> str:
-    lines = []
-    for a in assets:
-        price = _fmt(a["price"], a["prefix"]) + (f" {a['unit']}" if a["price"] is not None else "")
-        lines.append(f"- {a['label']}: {price} | 1-day change: {_pct(a['change_pct'])}")
-    data = "\n".join(lines)
-    return f"""Explain today's market snapshot to an Indian retail investor.
+def _daily_moves(series: list[float | None]) -> list[float]:
+    """Day-to-day % changes from a series of closes, skipping gaps."""
+    v = [x for x in (series or []) if x is not None]
+    return [(b - a) / a * 100 for a, b in zip(v, v[1:], strict=False) if a]
 
-Data (from Yahoo Finance; gold and silver are international prices converted to rupees, excluding Indian import duty and GST):
+
+def size_of_move(today: float | None, typical: float | None) -> str:
+    """Judge today's move against this market's own normal day, in plain words.
+
+    Computed here, not by the model, so "is this a big move?" has one honest answer.
+    """
+    if today is None or not typical:
+        return "can't tell (not enough history)"
+    ratio = abs(today) / typical
+    if ratio < 0.5:
+        return "a quieter day than usual"
+    if ratio < 1.5:
+        return "a normal-sized move"
+    if ratio < 2.5:
+        return "bigger than usual"
+    return "unusually large"
+
+
+def macro_context(assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Per-market facts the page does not show: typical daily move, size of today's move,
+    1-month change, and gold/silver in rupee terms (dollar move combined with the rupee's)."""
+    by_key = {a["key"]: a for a in assets}
+    fx = by_key.get("usdinr", {}).get("change_pct")
+    out = []
+    for a in assets:
+        moves = _daily_moves(a.get("spark") or [])
+        typical = sum(abs(m) for m in moves) / len(moves) if len(moves) >= 5 else None
+        closes = [x for x in (a.get("spark") or []) if x is not None]
+        month = (closes[-1] - closes[0]) / closes[0] * 100 if len(closes) >= 2 and closes[0] else None
+        today = a.get("change_pct")
+        rupee_terms = None
+        if a["key"] in ("gold", "silver") and today is not None and fx is not None:
+            rupee_terms = ((1 + today / 100) * (1 + fx / 100) - 1) * 100
+        out.append(
+            {
+                "label": a["label"],
+                "key": a["key"],
+                "today": today,
+                "typical": typical,
+                "size": size_of_move(today, typical),
+                "month": month,
+                "rupee_terms": rupee_terms,
+            }
+        )
+    return out
+
+
+MACRO_MEANINGS = """What each market means for an ordinary person in India (general relationships, not facts about today):
+- Nifty 50: the 50 biggest Indian companies; it moves the value of most equity mutual funds and SIPs.
+- USD/INR: rupees per dollar. Up means a weaker rupee: imported goods, foreign travel and studying abroad cost more; exporters and families receiving money from abroad gain.
+- Gold and silver: a weaker rupee makes them dearer in India even if the world price is flat. Indian jewellery prices also include import duty and GST.
+- Brent crude: India imports most of its oil, so over time a higher price can feed into petrol, diesel, transport and everyday prices."""
+
+
+def macro_summary(assets: list[dict[str, Any]]) -> str:
+    rows = []
+    for c in macro_context(assets):
+        parts = [
+            f"today {_pct(c['today'])} ({c['size']})",
+            f"typical daily move this past month {_fmt(c['typical'], suffix='%')}",
+            f"change over the past month {_pct(c['month'])}",
+        ]
+        if c["rupee_terms"] is not None:
+            parts.append(f"in rupee terms today {_pct(c['rupee_terms'])}")
+        rows.append(f"- {c['label']}: " + "; ".join(parts))
+    data = "\n".join(rows)
+    return f"""The reader can already see today's prices and % changes on the page. Your job is to say what they mean, not to repeat them.
+
+Today's moves, judged against each market's normal day (Yahoo Finance; gold and silver % changes are for the international dollar price unless "in rupee terms"):
 {data}
 
-In 3-4 sentences: describe what moved and by how much, what moves like these usually mean for Indian households and investors, and whether these are large or ordinary daily moves.
+{MACRO_MEANINGS}
+
+Write exactly this, in Markdown:
+
+**The main story:** one or two sentences on the single most notable thing today. Pick it by the size labels above, not by the biggest raw %. If two moves are connected (for example a weaker rupee and dearer oil), say how.
+
+**What it means for you:** two or three short bullet points with concrete everyday effects, only for markets that moved more than usual or that matter most today. Use "usually" or "can" for general relationships.
+
+**How big is this?:** one sentence saying whether today was calm, ordinary or unusual, using the size labels.
+
+Style:
+- Do not state prices or index levels. Mention a % only when it is needed to make the point, and never list every market.
+- Under 120 words before the closing line. Short sentences, no jargon.
 
 {GROUNDING_RULES}"""
 
