@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, config, insights, market, news, prompts
+from . import ai, compare, config, insights, market, news, prompts
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("samjhomarket")
@@ -244,6 +244,30 @@ async def ask_about_market(request: Request, body: MarketQuestion) -> dict[str, 
     prompt = prompts.market_question(assets, headlines, body.question.strip(), history)
     result = await _explain(request, prompt, max_tokens=config.AI_ASK_MAX_TOKENS)
     return {**result, "sources": _cited_sources(result["text"], headlines)}
+
+
+CompareTicker = Annotated[str, Query(pattern=config.TICKER_PATTERN)]
+
+
+async def _comparison(a: str, b: str, period: str) -> dict[str, Any]:
+    try:
+        return await compare.build(a, b, period)
+    except compare.CompareError as err:
+        raise HTTPException(status_code=err.status, detail=str(err)) from None
+
+
+@app.get("/api/compare")
+async def compare_stocks(a: CompareTicker, b: CompareTicker, period: Period = "1y") -> dict[str, Any]:
+    """Two stocks over the same window: % growth series, risk figures and fundamentals."""
+    return await _comparison(a, b, period)
+
+
+@app.get("/api/ai/compare")
+async def explain_comparison(
+    request: Request, a: CompareTicker, b: CompareTicker, period: Period = "1y"
+) -> dict[str, Any]:
+    cmp = await _comparison(a, b, period)
+    return await _explain(request, prompts.compare_summary(cmp), max_tokens=config.AI_ASK_MAX_TOKENS)
 
 
 # Static frontend last, so /api routes take precedence. Resolved from this file,

@@ -9,7 +9,7 @@
 
 const COLORS = { ink: '#ECEBF7', slate: '#A3A6C4', rule: '#2C3050', label: '#2C3050', gain: '#3FD08F', loss: '#FF7B70' };
 
-const VIEWS = ['today', 'stock', 'news'];
+const VIEWS = ['today', 'stock', 'compare', 'news'];
 const LEGACY_HASHES = { overview: 'today', commodities: 'today', crisis: 'news' };
 
 const state = {
@@ -23,7 +23,12 @@ const state = {
     stock: null, // last successful /api/stock response
     stockRequest: 0, // increments on every stock load, so stale responses are ignored
     abort: null,
-    loaded: { today: false, news: false, stock: false },
+    loaded: { today: false, news: false, stock: false, compare: false },
+    cmp: null,
+    cmpPeriod: '1y',
+    cmpRequest: 0,
+    cmpChart: null,
+    cmpResize: null,
     chart: null,
     series: null,
 };
@@ -173,6 +178,7 @@ function showView(view) {
     if (view === 'news' && !state.loaded.news) loadNews();
     if (view === 'stock' && !state.loaded.stock) { state.loaded.stock = true; loadStock(); }
     if (view === 'stock') requestAnimationFrame(resizeChart);
+    if (view === 'compare' && !state.loaded.compare) loadCompare();
 }
 
 /* ----------------------------------------------------------------- today */
@@ -681,6 +687,209 @@ async function askStockQuestion(preset) {
     }
 }
 
+/* ---------------------------------------------------------------- compare */
+
+const CMP_COLORS = ['#9C8CFF', '#F2B84B'];
+const CMP_CLASSES = ['cmp-a', 'cmp-b'];
+
+function shortName(s) {
+    return (s.name || s.ticker).replace(/\s+(Limited|Ltd\.?|Inc\.?|Corporation|Corp\.?|PLC)$/i, '');
+}
+
+/** "TCS" from "TCS.NS": short enough for chart labels and table headers. */
+function shortTicker(s) {
+    return s.ticker.replace(/\.(NS|BO)$/i, '');
+}
+
+async function loadCompare() {
+    state.loaded.compare = true;
+    const a = $('cmp-a').value.trim();
+    const b = $('cmp-b').value.trim();
+    const err = $('cmp-error');
+    err.hidden = true;
+    if (!a || !b) { err.textContent = 'Enter two stocks to compare.'; err.hidden = false; return; }
+    if (a.toUpperCase() === b.toUpperCase()) { err.textContent = 'Pick two different stocks to compare.'; err.hidden = false; return; }
+
+    const req = ++state.cmpRequest;
+    const qs = `a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}&period=${state.cmpPeriod}`;
+    $('cmp-body').setAttribute('aria-busy', 'true');
+    try {
+        const data = await getJSON(`/api/compare?${qs}`);
+        if (req !== state.cmpRequest) return;
+        state.cmp = data;
+        $('cmp-body').hidden = false;
+        renderCompare(data);
+    } catch (e) {
+        if (req !== state.cmpRequest) return;
+        err.textContent = e.message;
+        err.hidden = false;
+        return;
+    } finally {
+        if (req === state.cmpRequest) $('cmp-body').removeAttribute('aria-busy');
+    }
+
+    const aiEl = $('cmp-ai');
+    showSkeleton(aiEl);
+    try {
+        const { text, model } = await explain(`/api/ai/compare?${qs}`);
+        if (req !== state.cmpRequest) return;
+        renderMarkdown(aiEl, text);
+        tagModel('compare', model);
+    } catch (e) {
+        if (req !== state.cmpRequest) return;
+        showError(aiEl, aiErrorMessage(e));
+    }
+}
+
+function renderCompare(data) {
+    const [a, b] = data.stocks;
+    const w = data.window;
+
+    $('cmp-heads').innerHTML = data.stocks.map((s, i) => `
+        <div class="cmp-head ${CMP_CLASSES[i]}">
+            <div class="quote-ticker">${escapeHTML(s.ticker)}<span class="quote-name">${escapeHTML(s.name)}</span></div>
+            <div class="price num">${escapeHTML(money(s.price, s))}</div>
+            <div class="move num ${directionClass(s.stats.return_pct)}">${signedPct(s.stats.return_pct)} <span class="muted">since ${escapeHTML(formatDay(w.start))}</span></div>
+        </div>`).join('');
+
+    const win = $('cmp-window');
+    win.classList.toggle('warn', Boolean(w.short_history));
+    win.textContent = w.short_history
+        ? `Both measured from ${formatDay(w.start)}, when the newer stock's trading history starts. That is shorter than the ${data.period_label} you picked.`
+        : `Both measured over the same dates: ${formatDay(w.start)} to ${formatDay(w.end)}.`
+        + (data.same_currency ? '' : ' Prices are in different currencies, so compare the % figures.');
+
+    renderCompareChart(data);
+    renderCompareTable(a, b);
+}
+
+function renderCompareChart(data) {
+    const el = $('cmp-chart');
+    if (state.cmpChart) { state.cmpChart.remove(); state.cmpChart = null; }
+    if (!window.LightweightCharts) {
+        el.innerHTML = '<p class="empty">The chart library did not load. Reload the page to try again.</p>';
+        return;
+    }
+    el.innerHTML = '';
+    const pct = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`;
+    const chart = LightweightCharts.createChart(el, {
+        width: el.clientWidth,
+        height: el.clientHeight || 340,
+        layout: { background: { type: 'solid', color: 'transparent' }, textColor: COLORS.slate, fontFamily: 'Anek, system-ui, sans-serif', fontSize: 12 },
+        grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255, 255, 255, 0.06)' } },
+        rightPriceScale: { borderVisible: false },
+        timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+        crosshair: {
+            vertLine: { color: COLORS.slate, labelBackgroundColor: COLORS.label, style: 3 },
+            horzLine: { color: COLORS.slate, labelBackgroundColor: COLORS.label, style: 3 },
+        },
+        localization: { priceFormatter: pct },
+        handleScroll: false,
+        handleScale: false,
+    });
+    const series = data.stocks.map((s, i) => {
+        const line = chart.addLineSeries({ color: CMP_COLORS[i], lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: shortTicker(s) });
+        line.setData(s.series);
+        return line;
+    });
+    series[0].createPriceLine({ price: 0, color: 'rgba(255, 255, 255, 0.25)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    chart.timeScale().fitContent();
+
+    const hover = $('cmp-hover');
+    const resting = hover.textContent;
+    chart.subscribeCrosshairMove((param) => {
+        if (!param.time) { hover.textContent = resting; return; }
+        const parts = data.stocks.map((s, i) => {
+            const p = param.seriesData.get(series[i]);
+            return p ? `${shortTicker(s)} ${pct(p.value)}` : null;
+        }).filter(Boolean);
+        hover.textContent = `${formatDay(timeToISO(param.time))}: ${parts.join(' · ')}`;
+    });
+    state.cmpChart = chart;
+    if (!state.cmpResize) {
+        state.cmpResize = new ResizeObserver(() => {
+            const box = $('cmp-chart');
+            if (state.cmpChart && box.clientWidth > 0) state.cmpChart.applyOptions({ width: box.clientWidth, height: box.clientHeight });
+        });
+        state.cmpResize.observe(el);
+    }
+}
+
+function fundamentalCell(key, s) {
+    const v = s.fundamentals[key];
+    if (v === undefined || v === null) return '<span class="muted">—</span>';
+    if (key === 'marketCap') {
+        const sym = s.currency_symbol;
+        if (s.currency === 'INR') {
+            const cr = v / 1e7;
+            return cr >= 1e5 ? `${sym}${(cr / 1e5).toFixed(2)} lakh cr` : `${sym}${formatNumber(cr, { currency: 'INR', digits: 0 })} cr`;
+        }
+        if (v >= 1e12) return `${sym}${(v / 1e12).toFixed(2)} trillion`;
+        if (v >= 1e9) return `${sym}${(v / 1e9).toFixed(1)} billion`;
+        return `${sym}${(v / 1e6).toFixed(0)} million`;
+    }
+    if (key === 'profitMargins' || key === 'revenueGrowth') return `${(v * 100).toFixed(1)}%`;
+    if (key === 'dividend_yield_pct') return `${v.toFixed(2)}%`;
+    if (key === 'sector') return escapeHTML(v);
+    return Number(v).toFixed(2);
+}
+
+function renderCompareTable(a, b) {
+    const pair = [a, b];
+    const row = (label, cell, hint = '') => `<tr><th scope="row">${label}${hint ? `<small>${hint}</small>` : ''}</th>${pair.map(cell).join('')}</tr>`;
+    const pctCell = (key, colour = false) => (s) => {
+        const v = s.stats[key];
+        return `<td class="${colour ? directionClass(v) : ''}">${signedPct(v)}</td>`;
+    };
+    const head = `<thead><tr><th></th>${pair.map((s, i) => `<th scope="col" title="${escapeHTML(s.name)}"><span class="cmp-key ${CMP_CLASSES[i]}"></span>${escapeHTML(shortTicker(s))}</th>`).join('')}</tr></thead>`;
+    const rows = [
+        '<tr class="group"><th colspan="3">Growth and ups and downs</th></tr>',
+        row('Growth over this window', pctCell('return_pct', true)),
+        row('Typical daily move', (s) => `<td>${s.stats.typical_daily_move_pct == null ? '—' : `${s.stats.typical_daily_move_pct.toFixed(2)}%`}</td>`, 'Average size of a day\'s change'),
+        row('Deepest fall from a high', pctCell('max_drawdown_pct', true), 'Biggest drop before it recovered'),
+        row('Best day', pctCell('best_day_pct', true)),
+        row('Worst day', pctCell('worst_day_pct', true)),
+        row('Up days', (s) => `<td>${s.stats.up_days_pct == null ? '—' : `${s.stats.up_days_pct}%`}</td>`),
+    ];
+    const fkeys = [
+        ['trailingPE', 'P/E ratio', 'Price ÷ last year\'s profit per share'],
+        ['priceToBook', 'Price to book', ''],
+        ['dividend_yield_pct', 'Dividend yield', 'Yearly dividend ÷ price'],
+        ['profitMargins', 'Profit margin', ''],
+        ['revenueGrowth', 'Revenue growth', 'Year on year'],
+        ['marketCap', 'Company size', 'Market value of all shares'],
+        ['sector', 'Sector', ''],
+    ];
+    const anyF = fkeys.some(([k]) => pair.some((s) => s.fundamentals[k] !== undefined));
+    if (anyF) {
+        rows.push('<tr class="group"><th colspan="3">Price tags and business</th></tr>');
+        fkeys.forEach(([k, label, hint]) => {
+            if (pair.some((s) => s.fundamentals[k] !== undefined)) rows.push(row(label, (s) => `<td>${fundamentalCell(k, s)}</td>`, hint));
+        });
+    }
+    $('cmp-table').innerHTML = head + `<tbody>${rows.join('')}</tbody>`;
+}
+
+function setupCompare() {
+    $('compare-form').addEventListener('submit', (e) => { e.preventDefault(); loadCompare(); });
+    document.querySelectorAll('[data-pair]').forEach((chip) => chip.addEventListener('click', () => {
+        const [x, y] = chip.dataset.pair.split(',');
+        $('cmp-a').value = x;
+        $('cmp-b').value = y;
+        loadCompare();
+    }));
+    document.querySelectorAll('[data-cperiod]').forEach((btn) => btn.addEventListener('click', () => {
+        state.cmpPeriod = btn.dataset.cperiod;
+        setPressed('[data-cperiod]', 'cperiod', state.cmpPeriod);
+        if (state.loaded.compare) loadCompare();
+    }));
+    setPressed('[data-cperiod]', 'cperiod', state.cmpPeriod);
+    // Picking a suggestion fills that box; it compares once both boxes are filled.
+    const maybeRun = () => { if ($('cmp-a').value.trim() && $('cmp-b').value.trim()) loadCompare(); };
+    setupAutocomplete('cmp-a', 'cmp-a-sug', maybeRun);
+    setupAutocomplete('cmp-b', 'cmp-b-sug', maybeRun);
+}
+
 /* ------------------------------------------------- floating Ask AI panel */
 
 const MARKET_SUGGESTIONS = [
@@ -810,9 +1019,10 @@ function setupAskFab() {
 
 /* ---------------------------------------------------------- autocomplete */
 
-function setupAutocomplete() {
-    const input = $('ticker-input');
-    const box = $('suggestions');
+/** Company-name suggestions under a ticker box. onChoose runs after a pick. */
+function setupAutocomplete(inputId = 'ticker-input', boxId = 'suggestions', onChoose = null) {
+    const input = $(inputId);
+    const box = $(boxId);
     let timer = null;
     let items = [];
     let highlighted = -1;
@@ -828,6 +1038,7 @@ function setupAutocomplete() {
     const choose = (item) => {
         input.value = item.symbol;
         close();
+        if (onChoose) { onChoose(item); return; }
         state.loaded.stock = true;
         loadStock();
     };
@@ -835,7 +1046,7 @@ function setupAutocomplete() {
     const highlight = (index) => {
         highlighted = index;
         [...box.children].forEach((el, i) => el.setAttribute('aria-selected', String(i === index)));
-        if (index >= 0) input.setAttribute('aria-activedescendant', `suggestion-${index}`);
+        if (index >= 0) input.setAttribute('aria-activedescendant', `${boxId}-${index}`);
     };
 
     input.addEventListener('input', () => {
@@ -851,7 +1062,7 @@ function setupAutocomplete() {
                 box.replaceChildren(...items.map((item, i) => {
                     const row = document.createElement('div');
                     row.className = 'suggestion';
-                    row.id = `suggestion-${i}`;
+                    row.id = `${boxId}-${i}`;
                     row.setAttribute('role', 'option');
                     row.setAttribute('aria-selected', 'false');
                     const sym = document.createElement('b');
@@ -913,6 +1124,7 @@ function init() {
     $('ask-reset').addEventListener('click', () => { resetChat(state.stock); $('question-input').focus(); });
 
     setupAutocomplete();
+    setupCompare();
     new ResizeObserver(resizeChart).observe($('chart'));
 
     showView(location.hash.replace('#', ''));

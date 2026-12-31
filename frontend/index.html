@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="preload" href="fonts/anek-devanagari-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/tiro-devanagari-hindi-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=20261231-trim">
+    <link rel="stylesheet" href="styles.css?v=20261231-compare">
 
     <!-- Pinned versions with integrity hashes, so an upstream release can't silently change or break the page. -->
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"
@@ -38,6 +38,10 @@
                 <button type="button" class="tab" data-view="stock">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
                     Stocks
+                </button>
+                <button type="button" class="tab" data-view="compare">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19l5-7 4 3 7-9"/><path d="M4 13l5-3 4 4 7-3" opacity=".55"/></svg>
+                    Compare
                 </button>
                 <button type="button" class="tab" data-view="news">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M8 9h5M8 13h5"/></svg>
@@ -185,6 +189,72 @@
             </div>
         </section>
 
+        <!-- Compare -->
+        <section id="view-compare" class="view" aria-labelledby="compare-heading" hidden>
+            <h1 id="compare-heading" class="sr-only">Compare two stocks</h1>
+            <form id="compare-form" class="compare-form" autocomplete="off" role="search">
+                <div class="field">
+                    <label for="cmp-a" class="sr-only">First stock</label>
+                    <span class="cmp-dot cmp-a" aria-hidden="true"></span>
+                    <input type="text" id="cmp-a" class="input" value="TCS" placeholder="First stock, e.g. TCS"
+                        role="combobox" aria-autocomplete="list" aria-controls="cmp-a-sug" aria-expanded="false">
+                    <div id="cmp-a-sug" class="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
+                </div>
+                <span class="vs" aria-hidden="true">vs</span>
+                <div class="field">
+                    <label for="cmp-b" class="sr-only">Second stock</label>
+                    <span class="cmp-dot cmp-b" aria-hidden="true"></span>
+                    <input type="text" id="cmp-b" class="input" value="INFY" placeholder="Second stock, e.g. Infosys"
+                        role="combobox" aria-autocomplete="list" aria-controls="cmp-b-sug" aria-expanded="false">
+                    <div id="cmp-b-sug" class="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
+                </div>
+                <button type="submit" class="btn">Compare</button>
+            </form>
+
+            <div class="popular" role="group" aria-label="Popular comparisons">
+                <span class="popular-label">Try:</span>
+                <button type="button" class="chip" data-pair="TCS,INFY">TCS vs Infosys</button>
+                <button type="button" class="chip" data-pair="HDFCBANK,ICICIBANK">HDFC Bank vs ICICI Bank</button>
+                <button type="button" class="chip" data-pair="ITC,HINDUNILVR">ITC vs HUL</button>
+                <button type="button" class="chip" data-pair="RELIANCE,ONGC">Reliance vs ONGC</button>
+                <button type="button" class="chip" data-pair="AAPL,MSFT">Apple vs Microsoft</button>
+            </div>
+
+            <p id="cmp-error" class="error-line" role="alert" hidden></p>
+
+            <div id="cmp-body" class="view" hidden>
+                <div class="cmp-heads" id="cmp-heads"></div>
+
+                <div class="sheet">
+                    <div class="chart-legend">
+                        <div class="segmented" role="group" aria-label="Comparison period">
+                            <button type="button" data-cperiod="1mo">1M</button>
+                            <button type="button" data-cperiod="6mo">6M</button>
+                            <button type="button" data-cperiod="1y">1Y</button>
+                            <button type="button" data-cperiod="5y">5Y</button>
+                        </div>
+                        <output id="cmp-hover" aria-live="off">Both lines start at 0%, so you compare growth, not price</output>
+                    </div>
+                    <p class="cmp-window" id="cmp-window"></p>
+                    <div class="chart" id="cmp-chart" role="img" aria-label="Growth of both stocks, in % from the start"></div>
+                </div>
+
+                <div class="split">
+                    <div class="sheet">
+                        <h2 class="sheet-title">Side by side</h2>
+                        <div class="cmp-table-wrap"><table class="cmp-table" id="cmp-table"></table></div>
+                    </div>
+                    <div class="sheet">
+                        <h2 class="sheet-title">What's different <span class="ai-pill">AI</span></h2>
+                        <div class="reading" id="cmp-ai" aria-live="polite" style="margin-top: 12px"></div>
+                        <div class="ai-meta">
+                            <span data-ai-model-for="compare">Written by AI from the figures on this page.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- News -->
         <section id="view-news" class="view" aria-labelledby="news-heading" hidden>
             <div>
@@ -259,7 +329,7 @@
         </div>
     </footer>
 
-    <script src="app.js?v=20261231-trim"></script>
+    <script src="app.js?v=20261231-compare"></script>
 </body>
 
 </html>

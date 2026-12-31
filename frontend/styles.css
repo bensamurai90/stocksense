@@ -400,6 +400,36 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
 .skel.block { height: 100%; min-height: 200px; }
 @keyframes breathe { 50% { opacity: 0.55; } }
 
+/* ---- Compare ------------------------------------------------------------- */
+:root { --cmp-a: #9C8CFF; --cmp-b: #F2B84B; }
+.compare-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.compare-form .field { flex: 1 1 220px; max-width: 360px; }
+.compare-form .input { padding-left: 34px; }
+.cmp-dot { position: absolute; left: 14px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; z-index: 1; pointer-events: none; }
+.cmp-dot.cmp-a, .cmp-key.cmp-a { background: var(--cmp-a); }
+.cmp-dot.cmp-b, .cmp-key.cmp-b { background: var(--cmp-b); }
+.vs { color: var(--slate); font-weight: 600; font-size: var(--t-sm); text-transform: uppercase; letter-spacing: 0.06em; }
+.cmp-heads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.cmp-head { border-top: 3px solid var(--rule); padding-top: 12px; }
+.cmp-head.cmp-a { border-top-color: var(--cmp-a); }
+.cmp-head.cmp-b { border-top-color: var(--cmp-b); }
+.cmp-head .quote-name { display: block; margin: 2px 0 0; }
+.cmp-head .price { font-size: var(--t-xl); font-weight: 700; font-stretch: 112%; margin-top: 6px; }
+.cmp-head .move { font-weight: 600; margin-top: 2px; }
+.cmp-window { color: var(--slate); font-size: var(--t-sm); margin: -2px 0 10px; }
+.cmp-window.warn { color: var(--ink); }
+.cmp-window.warn::before { content: "! "; color: var(--cmp-b); font-weight: 700; }
+.cmp-key { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0.05em; }
+.cmp-table-wrap { overflow-x: auto; margin-top: 10px; }
+.cmp-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+.cmp-table th, .cmp-table td { padding: 10px 0; border-top: 1px solid var(--rule); text-align: right; vertical-align: top; }
+.cmp-table thead th { border-top: 0; color: var(--slate); font-size: var(--t-sm); font-weight: 600; padding-top: 4px; }
+.cmp-table tbody th { text-align: left; font-weight: 500; color: var(--slate); padding-right: 12px; }
+.cmp-table td { font-variant-numeric: tabular-nums; font-weight: 600; padding-left: 12px; width: 30%; }
+.cmp-table th small { display: block; color: var(--slate); font-weight: 400; font-size: var(--t-sm); margin-top: 2px; opacity: 0.85; }
+.cmp-table td small { display: block; color: var(--slate); font-weight: 400; font-size: var(--t-sm); }
+.cmp-table tr.group th { color: var(--ink); font-weight: 600; padding-top: 18px; border-top: 0; }
+
 /* ---- Floating Ask AI button and panel ---------------------------------- */
 .fab {
     position: fixed; right: 24px; bottom: 24px; z-index: 30;
@@ -468,6 +498,11 @@ main { max-width: var(--page); margin: 0 auto; padding: clamp(24px, 4vw, 48px) v
     .quote-changes { text-align: left; }
     .chart { height: 260px; }
     .ask-head { flex-direction: column; }
+    .compare-form .field { max-width: none; flex-basis: 100%; }
+    .compare-form .vs { display: none; }
+    .compare-form .btn { width: 100%; }
+    .cmp-heads { gap: 14px; }
+    .cmp-head .price { font-size: var(--t-lg); }
     .turn-q { max-width: 92%; }
     .turn-a { padding-left: 12px; }
     /* Sit above the bottom tab bar */

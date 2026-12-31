@@ -362,6 +362,77 @@ If the question isn't about markets, money or the economy, say you can only help
 {GROUNDING_RULES}"""
 
 
+COMPARE_FIELDS = {
+    "sector": "Sector",
+    "marketCap": "Market cap",
+    "trailingPE": "P/E (trailing 12 months)",
+    "priceToBook": "Price to book",
+    "dividend_yield_pct": "Dividend yield",
+    "profitMargins": "Profit margin",
+    "revenueGrowth": "Revenue growth (year on year)",
+    "beta": "Beta (vs market)",
+}
+
+
+def _compare_value(key: str, v: Any, sym: str) -> str:
+    if key == "dividend_yield_pct":
+        return f"{v:.2f}%"
+    return _fundamental_value(key, v, sym)
+
+
+def compare_summary(cmp: dict[str, Any]) -> str:
+    """Plain-language comparison of two stocks. Describes trade-offs; never picks a winner."""
+    w = cmp["window"]
+    blocks = []
+    for label, s in zip(("Stock A", "Stock B"), cmp["stocks"], strict=True):
+        st, f, sym = s["stats"], s["fundamentals"], s["currency_symbol"]
+        lines = [
+            f"{label}: {s['name']} ({s['ticker']}), prices in {s['currency'] or 'unknown currency'}",
+            f"- Last close {_money(s['price'], sym)} on {s['as_of']}; last day {_signed(s['day_change_pct'], 2)}",
+            f"- Over the shared window: {_signed(st.get('return_pct'), 2)}",
+            f"- Typical daily move: {_fmt(st.get('typical_daily_move_pct'), suffix='%')}; "
+            f"best day {_signed(st.get('best_day_pct'), 2)}; worst day {_signed(st.get('worst_day_pct'), 2)}",
+            f"- Deepest fall from a high in the window: {_signed(st.get('max_drawdown_pct'), 1)}",
+            f"- Up days: {st.get('up_days_pct', 'n/a')}% of trading days",
+        ]
+        if f:
+            lines += [f"- {COMPARE_FIELDS[k]}: {_compare_value(k, f[k], sym)}" for k in COMPARE_FIELDS if k in f]
+        else:
+            lines.append("- Fundamentals: not available in this tool (a data limit, not a fact about the company)")
+        blocks.append("\n".join(lines))
+    window = f"Shared window: {w['start']} to {w['end']} (the period asked for: {cmp['period_label']})."
+    if w.get("short_history"):
+        window += " This is shorter than the period asked for, because one stock has less trading history. Say so."
+    currency = (
+        ""
+        if cmp["same_currency"]
+        else "\nThe two stocks trade in different currencies: compare % figures only, never prices or market caps directly."
+    )
+    return f"""Compare two stocks for a beginner retail investor in India.
+
+{window}{currency}
+
+{blocks[0]}
+
+{blocks[1]}
+
+Write exactly this, in Markdown:
+
+**In one line:** the single most useful difference between them, as a trade-off (for example "A grew more but swung harder").
+
+**Growth:** one or two sentences on how each did over the shared window.
+
+**Ups and downs:** one or two sentences on which was bumpier, using the typical daily move and the deepest fall. Explain "deepest fall from a high" in a few words.
+
+**Price tags:** one or two sentences on valuation and business (P/E, profit margin, dividend), only with the figures given. Explain P/E in a few words. Skip this part if neither has fundamentals.
+
+Style:
+- Never say which stock is better, which to buy, or which is the safer choice. Describe differences; the reader decides.
+- No predictions. Under 170 words before the closing line.
+
+{GROUNDING_RULES}"""
+
+
 def _age(published: str | None, now: datetime) -> str:
     if not published:
         return "date unknown"
