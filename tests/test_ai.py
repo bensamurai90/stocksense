@@ -271,9 +271,13 @@ class TestEndpoints:
         monkeypatch.setattr(ai, "per_visitor", ai.SlidingWindowLimiter(2, 600))
         monkeypatch.setattr(ai, "_post", lambda b: reply("ok"))
         headers = {"X-Forwarded-For": "203.0.113.9, 10.0.0.1"}
-        codes = [client.get("/api/ai/stock/TCS.NS", headers=headers).status_code for _ in range(3)]
+        codes = []
+        for _ in range(3):
+            ai.complete.cache_clear()  # every request is a real model call, so each one counts
+            codes.append(client.get("/api/ai/stock/TCS.NS", headers=headers).status_code)
         assert codes == [200, 200, 429]
         # A different visitor is unaffected
+        ai.complete.cache_clear()
         assert client.get("/api/ai/stock/TCS.NS", headers={"X-Forwarded-For": "198.51.100.7"}).status_code == 200
 
 
@@ -316,3 +320,17 @@ class TestAskMarket:
     def test_rejects_too_short_or_too_long(self, client):
         assert client.post("/api/ai/ask-market", json={"question": "x"}).status_code == 422
         assert client.post("/api/ai/ask-market", json={"question": "x" * 501}).status_code == 422
+
+
+def test_cached_answers_do_not_count_against_the_visitor_limit(client, fake_market, monkeypatch):
+    for t in ("^NSEI", "USDINR=X", "GC=F", "SI=F", "BZ=F", "^GSPC", "^NDX"):
+        fake_market.histories[(t, "1mo")] = make_history([100, 101, 100, 102, 101, 103])
+    calls = []
+    monkeypatch.setattr(ai, "_post", lambda b: calls.append(1) or reply("**Calm day.**"))
+    monkeypatch.setattr(ai, "per_visitor", ai.SlidingWindowLimiter(2, 600))
+    for _ in range(6):  # same prompt each time: one model call, five cache hits
+        assert client.get("/api/ai/today").status_code == 200
+    assert len(calls) == 1
+    # New prompts still count: the limit (2) is reached by the next uncached call
+    assert client.post("/api/ai/ask-market", json={"question": "Why did gold move?"}).status_code == 200
+    assert client.post("/api/ai/ask-market", json={"question": "Is the rupee weaker?"}).status_code == 429

@@ -147,6 +147,10 @@ def _client_ip(request: Request) -> str:
 
 
 async def _explain(request: Request, prompt: str, **kwargs: Any) -> dict[str, Any]:
+    # A cached answer costs nothing, so it doesn't count against the visitor's limit.
+    cached, text = ai.complete.peek(prompt, **kwargs)
+    if cached:
+        return {"text": text, "model": config.AI_MODEL_LABEL}
     try:
         ai.check_visitor(_client_ip(request))
         text = await asyncio.to_thread(ai.complete, prompt, **kwargs)

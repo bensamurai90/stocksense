@@ -42,7 +42,17 @@ def ttl_cache(seconds: int, maxsize: int = 256) -> Callable[[F], F]:
             with lock:
                 store.clear()
 
+        def peek(*args: Any, **kwargs: Any) -> tuple[bool, Any]:
+            """(True, value) if a fresh cached value exists, else (False, None). Never calls func."""
+            key = (args, tuple(sorted(kwargs.items())))
+            with lock:
+                hit = store.get(key)
+                if hit is not None and time.monotonic() - hit[0] < seconds:
+                    return True, hit[1]
+            return False, None
+
         wrapper.cache_clear = cache_clear  # type: ignore[attr-defined]
+        wrapper.peek = peek  # type: ignore[attr-defined]
         return wrapper  # type: ignore[return-value]
 
     return decorator
