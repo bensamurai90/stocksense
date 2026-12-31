@@ -79,7 +79,11 @@ class TestEndpoints:
         res = client.get("/api/ai/compare", params={"a": "TCS", "b": "INFY", "period": "1y"})
         assert res.status_code == 200 and res.json()["model"] == config.AI_MODEL_LABEL
         p = seen[0]
-        assert "Stock A: Tata Consultancy Services (TCS.NS)" in p and "Stock B: Infosys (INFY.NS)" in p
+        assert (
+            "Tata Consultancy Services (Tata Consultancy Services, TCS.NS)" in p and "Infosys (Infosys, INFY.NS)" in p
+        )
+        assert 'Never "Stock A" or "Stock B"' in p and "Never compare their share prices" in p
+        assert "**Price tags:**" in p  # TCS has fundamentals in this fake
         assert "Never say which stock is better" in p
         assert "P/E (trailing 12 months): 28.00" in p
         assert "Fundamentals: not available" in p  # Infosys has none in this fake
@@ -106,5 +110,7 @@ def test_prompt_flags_short_history_and_currency():
         ],
     }
     p = prompts.compare_summary(cmp)
+    assert "**Price tags:**" not in p  # neither has fundamentals
+    assert prompts.short_company_name({"name": "Anthropic, PBC", "ticker": "ANT"}) == "Anthropic"
     assert "shorter than the period asked for" in p
     assert "different currencies" in p

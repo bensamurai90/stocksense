@@ -11,6 +11,7 @@ explanations to beginners.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -380,14 +381,29 @@ def _compare_value(key: str, v: Any, sym: str) -> str:
     return _fundamental_value(key, v, sym)
 
 
+_NAME_SUFFIX = re.compile(r"\s+(Limited|Ltd\.?|Inc\.?|Incorporated|Corporation|Corp\.?|PLC|PBC|Co\.)$", re.I)
+
+
+def short_company_name(s: dict[str, Any]) -> str:
+    """'Tata Consultancy Services Limited' -> 'Tata Consultancy Services'; falls back to the ticker."""
+    name = (s.get("name") or "").strip().rstrip(",")
+    while True:
+        trimmed = _NAME_SUFFIX.sub("", name).rstrip(",").strip()
+        if trimmed == name:
+            break
+        name = trimmed
+    return name or s["ticker"].split(".")[0]
+
+
 def compare_summary(cmp: dict[str, Any]) -> str:
     """Plain-language comparison of two stocks. Describes trade-offs; never picks a winner."""
     w = cmp["window"]
     blocks = []
-    for label, s in zip(("Stock A", "Stock B"), cmp["stocks"], strict=True):
+    names = [short_company_name(s) for s in cmp["stocks"]]
+    for name, s in zip(names, cmp["stocks"], strict=True):
         st, f, sym = s["stats"], s["fundamentals"], s["currency_symbol"]
         lines = [
-            f"{label}: {s['name']} ({s['ticker']}), prices in {s['currency'] or 'unknown currency'}",
+            f"{name} ({s['name']}, {s['ticker']}), prices in {s['currency'] or 'unknown currency'}",
             f"- Last close {_money(s['price'], sym)} on {s['as_of']}; last day {_signed(s['day_change_pct'], 2)}",
             f"- Over the shared window: {_signed(st.get('return_pct'), 2)}",
             f"- Typical daily move: {_fmt(st.get('typical_daily_move_pct'), suffix='%')}; "
@@ -408,6 +424,13 @@ def compare_summary(cmp: dict[str, Any]) -> str:
         if cmp["same_currency"]
         else "\nThe two stocks trade in different currencies: compare % figures only, never prices or market caps directly."
     )
+    has_fundamentals = any(s["fundamentals"] for s in cmp["stocks"])
+    price_tags = (
+        "**Price tags:** one or two sentences on valuation and business (P/E, profit margin, dividend), "
+        "only with the figures given. Explain P/E in a few words.\n"
+        if has_fundamentals
+        else ""
+    )
     return f"""Compare two stocks for a beginner retail investor in India.
 
 {window}{currency}
@@ -424,9 +447,10 @@ Write exactly this, in Markdown:
 
 **Ups and downs:** one or two sentences on which was bumpier, using the typical daily move and the deepest fall. Explain "deepest fall from a high" in a few words.
 
-**Price tags:** one or two sentences on valuation and business (P/E, profit margin, dividend), only with the figures given. Explain P/E in a few words. Skip this part if neither has fundamentals.
-
+{price_tags}
 Style:
+- Call them "{names[0]}" and "{names[1]}". Never "Stock A" or "Stock B".
+- Never compare their share prices: a lower or higher price per share says nothing about value. Compare % figures.
 - Never say which stock is better, which to buy, or which is the safer choice. Describe differences; the reader decides.
 - No predictions. Under 170 words before the closing line.
 
